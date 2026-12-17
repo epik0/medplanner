@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MedPlanner Offline — Residência Médica</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-area">
+      <strong>MedPlanner</strong>
+      <span id="tag-ambiente" class="tag-local">Local / GitHub Pages</span>
+      <span id="status-base" class="muted">Carregando base...</span>
+    </div>
+
+    <div class="pomodoro-box">
+      <span id="pomodoro-display">25:00</span>
+      <button id="btn-pomodoro-toggle" type="button">Iniciar</button>
+      <button id="btn-pomodoro-reset" type="button">Reset</button>
+      <button id="btn-palette" type="button" title="Atalho Ctrl+K">Busca (Ctrl+K)</button>
+      <button id="btn-tema-toggle" type="button" title="Alternar tema Claro ou Escuro">Tema Escuro</button>
+      <button id="btn-tour" type="button">Tour</button>
+    </div>
+  </header>
+
+  <nav id="nav-abas" class="subnav" aria-label="Seções principais">
+    <button type="button" data-aba="trilha" class="ativa">Trilha Diária</button>
+    <button type="button" data-aba="historico">Histórico &amp; Linha do Tempo</button>
+    <button type="button" data-aba="cronograma">Cronograma &amp; Pacing</button>
+    <button type="button" data-aba="grade">Grade do Edital</button>
+    <button type="button" data-aba="simulados">Simulados &amp; Bancas</button>
+    <button type="button" data-aba="mentor">Mentor IA &amp; Métricas</button>
+    <button type="button" data-aba="backup">Backup JSON</button>
+  </nav>
+
+  <main class="container">
+    <div id="banner-alerta" class="alerta-info" role="status">
+      Sistema pronto em modo 100% offline. Seus dados são salvos automaticamente neste navegador.
+    </div>
+
+    <!-- ABA 1: TRILHA DIÁRIA -->
+    <section id="aba-trilha" class="painel ativa">
+      <div class="grid-2">
+        <div class="card">
+          <h2>Registrar Sessão de Estudo / Questões</h2>
+          <form id="form-sessao" class="form-grid">
+            <label>Tema
+              <input type="text" id="sessao-tema" list="datalist-temas" placeholder="Ex.: Sífilis ou Aleitamento Materno" required />
+            </label>
+            <datalist id="datalist-temas"></datalist>
+
+            <div class="row-2">
+              <label>Minutos gastos
+                <input type="number" id="sessao-minutos" min="1" value="30" required />
+              </label>
+              <label>Questões feitas
+                <input type="number" id="sessao-questoes" min="0" value="15" required />
+              </label>
+            </div>
+
+            <div class="row-2">
+              <label>Acertos
+                <input type="number" id="sessao-acertos" min="0" value="12" required />
+              </label>
+              <label>Avaliação FSRS
+                <select id="sessao-fsrs">
+                  <option value="1">1 — Novamente (1 dia)</option>
+                  <option value="2">2 — Difícil (3 dias)</option>
+                  <option value="3" selected>3 — Bom (7 dias)</option>
+                  <option value="4">4 — Fácil (14 dias)</option>
+                </select>
+              </label>
+            </div>
+
+            <label>Categoria de Erro (se errou alguma)
+              <select id="sessao-erro">
+                <option value="">Sem erro / Acerto pleno</option>
+                <option value="Falha Teórica">Falha Teórica</option>
+                <option value="Pegadinha">Pegadinha</option>
+                <option value="Falta de Atenção">Falta de Atenção</option>
+                <option value="Excesso de Confiança">Excesso de Confiança</option>
+                <option value="Lacuna">Lacuna</option>
+                <option value="Tempo de Prova">Tempo de Prova</option>
+              </select>
+            </label>
+
+            <button type="submit" class="btn-primario">Salvar Sessão Local</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="cabecalho-bloco">
+            <h2>Histórico de Sessões</h2>
+            <select id="filtro-periodo" aria-label="Filtrar período das sessões">
+              <option value="todos">Todo o histórico</option>
+              <option value="hoje">Hoje</option>
+              <option value="7d">Últimos 7 Dias</option>
+              <option value="30d">Últimos 30 Dias</option>
+            </select>
+          </div>
+          <ul id="lista-sessoes" class="lista-limpa"></ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABA 1B: LINHA DO TEMPO & HISTÓRICO DE ESTUDOS -->
+    <section id="aba-historico" class="painel">
+      <div class="card">
+        <div class="cabecalho-bloco">
+          <div>
+            <span class="eyebrow">TELEMETRIA DIÁRIA</span>
+            <h2 style="margin-top: 2px; margin-bottom: 4px;">Linha do Tempo &amp; Histórico de Estudos</h2>
+            <p class="muted sem-margem">Registro cronológico detalhado: temas estudados a cada dia, tempo líquido gasto e taxa de acerto real.</p>
+          </div>
+          <button id="btn-abrir-modal-sessao" type="button" class="btn-primario">+ Registrar Sessão</button>
+        </div>
+
+        <div class="filtros-linha" style="margin-top: 12px;">
+          <input type="search" id="hist-busca" placeholder="Buscar por tema, especialidade, bloco ou data..." />
+          <span id="hist-contador-exibidos" class="tag-local">Exibindo 0 de 0 sessões</span>
+        </div>
+
+        <div class="cabecalho-bloco" style="padding-top: 10px; border-top: 1px solid var(--border);">
+          <div id="hist-periodos" class="acoes-linha sem-margem">
+            <button type="button" data-hist-periodo="todos" class="btn-sm ativo-filtro">Todos os Registros</button>
+            <button type="button" data-hist-periodo="hoje" class="btn-sm">Hoje</button>
+            <button type="button" data-hist-periodo="7d" class="btn-sm">Últimos 7 Dias (Semana)</button>
+            <button type="button" data-hist-periodo="30d" class="btn-sm">Últimos 30 Dias (Mês)</button>
+          </div>
+          <span id="hist-resumo-tipos" class="muted">0 estudos (Ini/Rev/QBank: 0/0/0)</span>
+        </div>
+
+        <div id="hist-kpis" class="kpis-grid" style="margin-top: 14px; margin-bottom: 0;"></div>
+      </div>
+
+      <div class="card">
+        <div id="hist-lista-timeline" class="timeline-lista"></div>
+      </div>
+    </section>
+
+    <!-- ABA 2: CRONOGRAMA & PACING -->
+    <section id="aba-cronograma" class="painel">
+      <div class="card">
+        <div class="cabecalho-bloco">
+          <div>
+            <span class="eyebrow">PLANEJAMENTO ESTRATÉGICO</span>
+            <h2 style="margin-top: 2px; margin-bottom: 4px;">Meta de Pontos vs. Nota de Corte &amp; Ritmo Semanal</h2>
+            <p id="meta-subtitulo" class="muted sem-margem">Carregando meta da banca alvo...</p>
+          </div>
+          <button id="btn-salvar-meta-pesos" type="button" class="btn-primario">Salvar Meta e Pesos</button>
+        </div>
+
+        <div id="resumo-meta-corte" class="kpis-grid" style="margin-top: 12px;"></div>
+
+        <div class="row-5" style="margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border);">
+          <label>Banca Alvo
+            <select id="meta-banca-alvo"></select>
+          </label>
+          <label>Nota Atual (%)
+            <input type="number" id="meta-desempenho" min="0" max="100" step="0.5" placeholder="Auto" />
+          </label>
+          <label>Margem (+pts)
+            <input type="number" id="meta-margem" min="0" max="25" value="4" />
+          </label>
+          <label>Semanas Rest.
+            <input type="number" id="meta-semanas" min="1" max="104" value="16" />
+          </label>
+          <label>Base Q/Semana
+            <input type="number" id="meta-base-q" min="10" max="1000" step="10" value="160" />
+          </label>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="cabecalho-bloco">
+          <div>
+            <h3>Fila de Prioridade Dinâmica (Peso Banca × Incidência × Erro)</h3>
+            <p class="muted sem-margem">Ordenada por scorePrioridade decrescente. Temas sem questões aplicam 50% conservador.</p>
+          </div>
+        </div>
+        <div id="pesos-bancas-grid" class="dias-grid" style="margin-top: 12px;"></div>
+        <div id="tabela-fila-prioridade" class="table-wrap"></div>
+      </div>
+
+      <div class="card">
+        <h2>Telemetria de Ritmo e Capacidade (Meta &le; 2,50 min/Q)</h2>
+        <div id="resumo-pacing" class="kpis-grid"></div>
+        <div class="acoes-linha">
+          <button id="btn-alocar-buffer" type="button">Alocar Atrasos no Buffer Day</button>
+          <button id="btn-rebalancear-excedentes" type="button">Rebalancear Excedentes</button>
+        </div>
+        <p id="log-rebalanceamento" class="muted"></p>
+      </div>
+
+      <div class="card">
+        <div class="cabecalho-bloco">
+          <h3>Capacidade por Dia da Semana (Domingo = 0h padrão)</h3>
+          <label class="checkbox-inline">
+            <input type="checkbox" id="chk-buffer-semana" checked />
+            <span>Buffer Day Semanal Ativo</span>
+          </label>
+        </div>
+        <div id="grade-dias-semana" class="dias-grid"></div>
+        <button id="btn-salvar-horas" type="button" class="btn-primario">Salvar Capacidade Semanal</button>
+      </div>
+    </section>
+
+    <!-- ABA 3: GRADE DO EDITAL -->
+    <section id="aba-grade" class="painel">
+      <div class="card">
+        <div class="cabecalho-bloco">
+          <div>
+            <h2>Grade do Edital e Progresso por Blocos</h2>
+            <span id="resumo-totais-edital" class="muted"></span>
+          </div>
+          <div class="acoes-linha sem-margem">
+            <button type="button" id="btn-expandir-todos">Expandir todos</button>
+            <button type="button" id="btn-recolher-todos">Recolher todos</button>
+          </div>
+        </div>
+
+        <div class="filtros-linha">
+          <input type="search" id="filtro-busca-tema" placeholder="Buscar tema ou bloco (ex.: Pré-Natal, Bloco 03)..." />
+          <select id="filtro-area" aria-label="Filtrar por área">
+            <option value="todas">Todas as Áreas</option>
+            <option value="Clínica Médica">Clínica Médica</option>
+            <option value="Cirurgia">Cirurgia</option>
+            <option value="G.O">G.O</option>
+            <option value="Pediatria">Pediatria</option>
+            <option value="Preventiva">Preventiva</option>
+          </select>
+          <select id="filtro-prioridade" aria-label="Filtrar por prioridade">
+            <option value="todas">Todas as Prioridades</option>
+            <option value="1">1º Diamante</option>
+            <option value="2">2º Verde</option>
+            <option value="3">3º Amarelo</option>
+            <option value="4">4º Vermelho</option>
+          </select>
+        </div>
+
+        <div id="blocos-edital-container" class="blocos-container"></div>
+      </div>
+    </section>
+
+    <!-- ABA 4: SIMULADOS & BANCAS -->
+    <section id="aba-simulados" class="painel">
+      <div class="card">
+        <div class="cabecalho-bloco">
+          <div>
+            <h2>Mock Exam Engine — Simulados e Bancas</h2>
+            <p class="muted">Compare tempo, meta &le; 2,5 min/Q e rebalanceie temas teóricos em cascata.</p>
+          </div>
+          <button id="btn-abrir-modal-simulado" type="button" class="btn-primario">+ Registrar Simulado</button>
+        </div>
+        <div id="lista-simulados"></div>
+      </div>
+
+      <div class="card">
+        <div class="cabecalho-bloco">
+          <h3>Notas de Corte e Temas por Banca</h3>
+          <select id="select-banca" aria-label="Selecionar banca"></select>
+        </div>
+        <div id="detalhe-banca"></div>
+      </div>
+
+      <div class="card">
+        <h3>Alertas de Diretrizes (2016–2024)</h3>
+        <div id="lista-diretrizes" class="diretrizes-grid"></div>
+      </div>
+    </section>
+
+    <!-- ABA 5: MENTOR IA & MÉTRICAS -->
+    <section id="aba-mentor" class="painel">
+      <!-- 1. Mentoria Médica & Gabinete do Preceptor -->
+      <div class="card">
+        <div class="cabecalho-bloco">
+          <div>
+            <h2>Mentoria Médica &amp; Diagnóstico Tático de Aprovação</h2>
+            <p class="muted">Motor de auto-ajuste de ritmo, telemetria de velocidade de estudo e insights pedagógicos de alta performance.</p>
+          </div>
+          <button type="button" id="btn-auto-calibrar-mentor" class="btn-indigo">Auto-Calibrar Cronograma ao Meu Ritmo Real</button>
+        </div>
+
+        <div class="gabinete-box">
+          <div class="cabecalho-bloco">
+            <div>
+              <span class="eyebrow">Diagnóstico Tático • Gabinete do Preceptor</span>
+              <p class="muted" style="margin-bottom:0;">Controle sua meta diária de treino, tempo para finalizar os temas e conselhos diretos do Preceptor Titular.</p>
+            </div>
+            <button type="button" id="btn-config-gemini-1" class="btn-amber">Configurar Chave de IA</button>
+          </div>
+          <div id="gabinete-preceptor-cards"></div>
+        </div>
+      </div>
+
+      <!-- 2. Mentor IA & Preceptor de R1 -->
+      <div class="card">
+        <div class="cabecalho-bloco">
+          <div>
+            <h2>Mentor IA &amp; Preceptor de R1</h2>
+            <p class="muted">Cada opção abaixo envia automaticamente um prompt contextualizado com seu top 12 de prioridade dinâmica e gap contra o corte.</p>
+          </div>
+          <div class="acoes-linha sem-margem">
+            <label class="gemini-modelo-label">Modelo Gemini
+              <select id="select-gemini-modelo" aria-label="Selecionar modelo Gemini">
+                <option value="gemini-3.5-flash-lite" selected>gemini-3.5-flash-lite (Padrão)</option>
+                <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite</option>
+                <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+              </select>
+            </label>
+            <button type="button" id="btn-config-gemini-2" class="btn-amber" style="align-self:flex-end;">Configurar Chave de IA</button>
+          </div>
+        </div>
+
+        <div class="eyebrow" style="margin-bottom:8px;">Ações Táticas Rápidas com IA (Prompt Automático)</div>
+        <div class="taticas-grid">
+          <button type="button" class="tatica-btn" data-acao-tatica="Prescrição dos 7 Dias">
+            <strong>Prescrição dos 7 Dias</strong>
+            <span class="muted">Gere o foco exato da semana para estudar e revisar agora.</span>
+          </button>
+          <button type="button" class="tatica-btn" data-acao-tatica="Raio-X dos Pontos Fracos">
+            <strong>Raio-X dos Pontos Fracos</strong>
+            <span class="muted">Analise seus erros e vulnerabilidades por especialidade.</span>
+          </button>
+          <button type="button" class="tatica-btn" data-acao-tatica="Tática da Minha Banca">
+            <strong>Tática da Minha Banca</strong>
+            <span class="muted">Dicas das pegadinhas e temas de ouro da sua banca.</span>
+          </button>
+          <button type="button" class="tatica-btn" data-acao-tatica="Diagnóstico de Velocidade">
+            <strong>Diagnóstico de Velocidade</strong>
+            <span class="muted">Calcule se seu ritmo atual cobre o edital com folga.</span>
+          </button>
+        </div>
+
+        <div class="form-grid" style="margin-top: 12px;">
+          <div class="acoes-linha sem-margem">
+            <input type="text" id="input-pergunta-ia" style="flex:1 1 280px;" placeholder="Pergunte ao Mentor IA (ex: 'Como estudar distúrbios ácido-base para a USP?' ou 'Analise minhas estatísticas')..." />
+            <button type="button" id="btn-gemini-foco" class="btn-destaque">Gerar foco da semana com Gemini</button>
+            <button type="button" id="btn-ia-enviar" class="btn-primario">Perguntar</button>
+          </div>
+          <div id="gemini-aviso" class="gemini-aviso" hidden></div>
+          <div class="muted" id="mentor-prompt-tag" style="font-size:0.78rem;">Saída do Preceptor</div>
+          <pre id="saida-mentor-ia" class="saida-box"></pre>
+        </div>
+      </div>
+
+      <!-- 3. Telemetria Real: Velocidade & Capacidade -->
+      <div class="card">
+        <div class="cabecalho-bloco">
+          <div>
+            <h2>Telemetria Real: Velocidade &amp; Capacidade de Estudo</h2>
+            <p class="muted" style="margin-bottom:0;">Métricas calculadas a partir dos seus registros reais de tempo e questões resolvidas.</p>
+          </div>
+          <span id="mentor-telemetria-status" class="tag-local">Ritmo &amp; Prazo Sob Controle</span>
+        </div>
+        <div id="mentor-telemetria-kpis" class="kpis-grid"></div>
+        <div id="mentor-telemetria-diag" class="aviso-inline"></div>
+      </div>
+
+      <!-- 4. Insights Personalizados & Táticas de Alta Performance -->
+      <div class="grid-2">
+        <div class="card">
+          <h3>Insights Personalizados do Seu Desempenho</h3>
+          <div id="mentor-insights-host" class="form-grid"></div>
+        </div>
+        <div class="card">
+          <h3>Táticas de Alta Performance para Provas de R1</h3>
+          <div class="form-grid">
+            <div class="card-check">
+              <strong>1. Leitura Reversa de Casos Clínicos Longos</strong>
+              <p class="muted" style="margin:4px 0 0;">Leia primeiro o comando final da questão e as alternativas. Ao ir à história clínica, filtre apenas os dados decisivos.</p>
+            </div>
+            <div class="card-check">
+              <strong>2. Técnica do Descarte Ativo (80% de Chance)</strong>
+              <p class="muted" style="margin:4px 0 0;">Em dúvidas, elimine primeiro os dois distratores extremos antes de escolher a conduta mais segura e prevalente.</p>
+            </div>
+            <div class="card-check">
+              <strong>3. Efeito da Hipercorreção no Caderno de Erros</strong>
+              <p class="muted" style="margin:4px 0 0;">Ao errar questão que tinha certeza, anote o gabarito e o distrator no Caderno de Erros: a retenção multiplica no próximo ciclo.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 5. Evolução Temporal: Curva de Projeção -->
+      <div class="card">
+        <div id="mentor-curva-aprovacao"></div>
+      </div>
+
+      <!-- 6. Bancas Médicas: Projeção nas Grandes Bancas -->
+      <div class="card">
+        <div class="cabecalho-bloco">
+          <div>
+            <span class="eyebrow">Bancas Médicas</span>
+            <h2 style="margin-bottom:2px;">Projeção de Desempenho nas Grandes Bancas</h2>
+            <p class="muted" style="margin-bottom:0;">Comparação entre seu aproveitamento e as notas de corte — clique em “Consultar IA” para prompt automático da banca.</p>
+          </div>
+          <div class="acoes-linha sem-margem">
+            <select id="select-especialidade-bancas" aria-label="Especialidade alvo">
+              <option value="Geral (Acesso Direto)">Geral (Acesso Direto)</option>
+              <option value="Clínica Médica">Clínica Médica</option>
+              <option value="Cirurgia Geral">Cirurgia Geral</option>
+              <option value="Pediatria">Pediatria</option>
+              <option value="Ginecologia e Obstetrícia">Ginecologia e Obstetrícia</option>
+            </select>
+            <button type="button" id="btn-ir-cronograma-bancas" class="btn-sm">Minhas Bancas-Alvo</button>
+          </div>
+        </div>
+        <div id="mentor-bancas-grid" class="bancas-mentor-grid"></div>
+      </div>
+
+      <!-- 7. Taxonomia Médica de Erros & Protocolo de Furo do Platô -->
+      <div class="grid-2">
+        <div class="card">
+          <h3>Diagnóstico do Motivo dos Erros (Taxonomia Médica)</h3>
+          <p class="muted">Identifique onde você perde mais pontos: falha teórica, distratores ou falta de atenção.</p>
+          <div id="mentor-taxonomia-host"></div>
+        </div>
+        <div class="card">
+          <h3>Protocolo de Furo do Platô (Como passar dos 80%)</h3>
+          <p class="muted">Ações estruturadas conforme sua fase atual de preparação para residência.</p>
+          <div id="mentor-plato-host"></div>
+        </div>
+      </div>
+
+      <!-- 8. Painel de Alta Performance: Dashboard Estratégico & Métricas Globais -->
+      <div class="card">
+        <div class="cabecalho-bloco">
+          <div>
+            <span class="eyebrow">Painel de Alta Performance</span>
+            <h2 style="margin-bottom:2px;">Dashboard Estratégico &amp; Métricas Globais</h2>
+            <p class="muted" style="margin-bottom:0;">Acompanhamento global de questões resolvidas, acertos, horas estudadas e domínio por especialidade.</p>
+          </div>
+          <button type="button" id="btn-mentor-lancar-questoes" class="btn-destaque">+ Lançar Questões</button>
+        </div>
+
+        <div id="mentor-global-kpis" class="kpis-grid"></div>
+
+        <div class="grid-2" style="margin-top:12px;">
+          <div class="card-check" id="mentor-areas-barras"></div>
+          <div class="card-check" id="mentor-dominio-donut"></div>
+        </div>
+
+        <div style="margin-top:14px;">
+          <h3>Detalhamento Completo por Grande Área Médica</h3>
+          <div id="mentor-tabela-areas" class="table-wrap"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABA 6: BACKUP JSON -->
+    <section id="aba-backup" class="painel">
+      <div class="card">
+        <h2>Backup e Sincronização (.json)</h2>
+        <p class="muted">Suas alterações ficam salvas automaticamente no navegador (localStorage) tanto no seu computador quanto no seu GitHub Pages. Todo backup exportado ou importado usa exclusivamente o formato <strong>.json</strong> para transferir sessões, simulados, pesos de bancas, metas e tema visual entre PC local e GitHub Pages.</p>
+        <div class="acoes-linha" style="margin-top: 12px;">
+          <button id="btn-exportar" type="button" class="btn-primario">Exportar Backup JSON</button>
+          <label class="btn-secundario">
+            Importar Backup JSON
+            <input type="file" id="input-importar" accept=".json,.JSON,application/json" hidden />
+          </label>
+          <button id="btn-limpar-local" type="button" class="btn-perigo">Resetar Estado Local</button>
+        </div>
+        <pre id="preview-estado" class="saida-box"></pre>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL REGISTRAR SESSÃO DETALHADA -->
+  <dialog id="modal-sessao" class="modal modal-lg">
+    <form id="form-modal-sessao" method="dialog" class="form-grid">
+      <div class="cabecalho-bloco sem-margem">
+        <h3>Registrar Sessão de Estudo / Questões</h3>
+        <button type="button" id="btn-fechar-modal-sessao">Fechar</button>
+      </div>
+
+      <label>Selecionar Tema
+        <input type="text" id="ms-tema" list="datalist-temas" placeholder="Ex.: Anemias Hipoproliferativas I" required />
+      </label>
+
+      <div class="row-3">
+        <label>Tipo de Estudo
+          <select id="ms-tipo">
+            <option value="Estudo Inicial">Estudo Inicial (Teoria + Qs)</option>
+            <option value="Revisão Espaçada" selected>Revisão Espaçada (FSRS)</option>
+            <option value="Bateria QBank">Bateria de Questões (QBank)</option>
+            <option value="Simulado Direcionado">Simulado Direcionado</option>
+          </select>
+        </label>
+
+        <label>Data de Realização
+          <input type="date" id="ms-data" required />
+        </label>
+
+        <div>
+          <span class="label-txt">Tempo Gasto</span>
+          <div class="row-2">
+            <label>Horas
+              <input type="number" id="ms-horas" min="0" max="24" value="0" />
+            </label>
+            <label>Minutos
+              <input type="number" id="ms-min" min="0" max="59" value="30" />
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div id="ms-fsrs-aviso" class="aviso-inline">
+        <strong>Repetição Espaçada (FSRS):</strong> O sistema recalculará a estabilidade de memória e agendará a próxima revisão com base na dificuldade e taxa de acerto.
+      </div>
+
+      <div>
+        <div class="cabecalho-bloco" style="margin-bottom: 6px;">
+          <span class="label-txt">Dificuldade do Tema (1 a 3)</span>
+          <span id="ms-diff-label" class="muted">2/3 · Média</span>
+        </div>
+        <div id="ms-diff-group" class="row-3">
+          <button type="button" data-ms-diff="1" class="btn-opcao">1 · Fácil (Alta afinidade)</button>
+          <button type="button" data-ms-diff="2" class="btn-opcao selecionada">2 · Médio (Média dificuldade)</button>
+          <button type="button" data-ms-diff="3" class="btn-opcao">3 · Difícil (Alta dificuldade)</button>
+        </div>
+      </div>
+
+      <label class="checkbox-inline card-check">
+        <input type="checkbox" id="ms-sem-qbank" />
+        <span>Tema sem filtro no QBank (Estudo puramente conceitual / Flashcards)</span>
+      </label>
+
+      <div id="ms-qbank-box" class="qbank-box">
+        <div class="row-2">
+          <label>Questões Feitas <span id="ms-q-sugeridas" class="muted"></span>
+            <input type="number" id="ms-questoes" min="0" value="15" />
+          </label>
+          <label>Acertos
+            <input type="number" id="ms-acertos" min="0" value="12" />
+          </label>
+        </div>
+        <div id="ms-pct-feedback" class="muted" style="margin-top: 6px; font-weight: 600;"></div>
+      </div>
+
+      <div>
+        <div class="cabecalho-bloco" style="margin-bottom: 6px;">
+          <span class="label-txt">Resultado da Sessão no Algoritmo FSRS</span>
+          <span class="muted">Escala 1 a 4</span>
+        </div>
+        <div id="ms-fsrs-group" class="row-4">
+          <button type="button" data-ms-fsrs="1" class="btn-opcao">[1] Novamente<br><span class="muted">Errei / Esqueci</span></button>
+          <button type="button" data-ms-fsrs="2" class="btn-opcao">[2] Difícil<br><span class="muted">Com esforço</span></button>
+          <button type="button" data-ms-fsrs="3" class="btn-opcao selecionada">[3] Bom<br><span class="muted">Lembrei bem</span></button>
+          <button type="button" data-ms-fsrs="4" class="btn-opcao">[4] Fácil<br><span class="muted">Dominado</span></button>
+        </div>
+      </div>
+
+      <label>Motivo Principal Geral da Sessão (Mentoria)
+        <select id="ms-erro-geral">
+          <option value="">Nenhum erro relevante / Acerto sólido</option>
+          <option value="Falha Teórica">Falha Teórica</option>
+          <option value="Pegadinha">Pegadinha</option>
+          <option value="Falta de Atenção">Falta de Atenção</option>
+          <option value="Excesso de Confiança">Excesso de Confiança</option>
+          <option value="Lacuna">Lacuna</option>
+          <option value="Tempo de Prova">Tempo de Prova</option>
+        </select>
+      </label>
+
+      <div class="caderno-erros-wrap">
+        <div class="cabecalho-bloco" style="margin-bottom: 8px;">
+          <strong>Mapeamento de Erros (Caderno de Erros)</strong>
+          <button type="button" id="btn-add-questao-errada" class="btn-sm">+ Adicionar Questão Errada</button>
+        </div>
+        <div id="ms-lista-erradas" class="form-grid"></div>
+      </div>
+
+      <div class="acoes-linha sem-margem" style="justify-content: flex-end;">
+        <button type="button" id="btn-cancelar-modal-sessao">Cancelar</button>
+        <button type="submit" class="btn-primario">Salvar Registro</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- MODAL REGISTRAR SIMULADO -->
+  <dialog id="modal-simulado" class="modal">
+    <form id="form-simulado" method="dialog" class="form-grid">
+      <h3>Registrar Simulado (Rebalanceamento Automático)</h3>
+      <p class="muted">Se consumir a capacidade do dia, os novos temas teóricos são rebalanceados em cascata.</p>
+
+      <label>Título / Prova
+        <input type="text" id="sim-titulo" placeholder="Ex.: Simulado PSU-MG 2026" required />
+      </label>
+
+      <div class="row-2">
+        <label>Total de Questões
+          <input type="number" id="sim-questoes" min="1" value="84" required />
+        </label>
+        <label>Acertos Totais
+          <input type="number" id="sim-acertos" min="0" value="60" required />
+        </label>
+      </div>
+
+      <div class="row-2">
+        <label>Duração Real (minutos)
+          <input type="number" id="sim-minutos" min="1" value="210" required />
+        </label>
+        <label>Banca de Referência
+          <select id="sim-banca"></select>
+        </label>
+      </div>
+
+      <div class="row-5">
+        <label>Clínica (%)
+          <input type="number" id="sim-pct-cm" min="0" max="100" placeholder="Opcional" />
+        </label>
+        <label>Cirurgia (%)
+          <input type="number" id="sim-pct-cir" min="0" max="100" placeholder="Opcional" />
+        </label>
+        <label>G.O (%)
+          <input type="number" id="sim-pct-go" min="0" max="100" placeholder="Opcional" />
+        </label>
+        <label>Pediatria (%)
+          <input type="number" id="sim-pct-ped" min="0" max="100" placeholder="Opcional" />
+        </label>
+        <label>Preventiva (%)
+          <input type="number" id="sim-pct-prev" min="0" max="100" placeholder="Opcional" />
+        </label>
+      </div>
+
+      <div class="acoes-linha sem-margem" style="justify-content: flex-end;">
+        <button type="button" id="btn-fechar-modal-simulado">Cancelar</button>
+        <button type="submit" class="btn-primario">Salvar e Rebalancear Hoje</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- COMMAND PALETTE (CTRL+K) -->
+  <dialog id="modal-palette" class="modal">
+    <div class="form-grid">
+      <div class="cabecalho-bloco sem-margem">
+        <h3>Busca Rápida (Ctrl+K)</h3>
+        <button type="button" id="btn-fechar-palette">Fechar</button>
+      </div>
+      <input type="search" id="palette-input" placeholder="Digite uma aba, ação ou tema do edital..." />
+      <ul id="palette-resultados" class="lista-limpa palette-lista"></ul>
+    </div>
+  </dialog>
+
+  <!-- MODAL TOUR -->
+  <dialog id="modal-tour" class="modal">
+    <div class="form-grid">
+      <div class="cabecalho-bloco sem-margem">
+        <h3>Guia Rápido — MedPlanner Offline</h3>
+        <button type="button" id="btn-fechar-tour">Fechar</button>
+      </div>
+      <div class="tour-lista">
+        <div class="tour-item"><strong>1. Trilha Diária:</strong> Registre blocos de questões e teoria com avaliação FSRS (1 a 4) e taxonomia de erros.</div>
+        <div class="tour-item"><strong>2. Cronograma &amp; Pacing:</strong> Monitore o teto de 2,50 min/Q, ajuste horas diárias e ative o Buffer Day para absorver atrasos.</div>
+        <div class="tour-item"><strong>3. Grade do Edital:</strong> Navegue pelos 26 blocos ordenados, filtre por área/prioridade e clique em QBank ou Estudar direto do tema.</div>
+        <div class="tour-item"><strong>4. Simulados &amp; Bancas:</strong> Registre simulados, compare com a nota de corte das 8 bancas e revise alertas de diretrizes (2016–2024).</div>
+        <div class="tour-item"><strong>5. Mentor &amp; Backup:</strong> Gere prescrições estratégicas offline e exporte backups em .json sempre que quiser.</div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- MODAL CONFIGURAR CHAVE GEMINI (OFFLINE-FIRST / GITHUB PAGES) -->
+  <dialog id="modal-gemini-key" class="modal">
+    <div class="form-grid">
+      <div class="cabecalho-bloco sem-margem">
+        <div>
+          <span class="eyebrow">Conectar Mentor IA • Google Gemini</span>
+          <h3 style="margin:2px 0 0;">Chave 100% Gratuita via Google AI Studio</h3>
+        </div>
+        <button type="button" id="btn-fechar-modal-gemini">Fechar</button>
+      </div>
+
+      <div class="card-check">
+        <strong>Como obter sua chave em 1 minuto:</strong>
+        <ol class="muted" style="margin:6px 0 8px 18px; padding:0;">
+          <li>Acesse o Google AI Studio com sua conta Google comum.</li>
+          <li>Clique no botão azul "Get API key" ou "Create API key".</li>
+          <li>Copie a chave gerada (iniciada por AIzaSy...) e cole abaixo.</li>
+        </ol>
+        <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="btn-primario" style="display:inline-block; text-decoration:none; text-align:center;">
+          Abrir Google AI Studio (Link Oficial)
+        </a>
+      </div>
+
+      <label>Cole sua Chave da API (salva só no localStorage — funciona no PC local e no GitHub Pages)
+        <input type="password" id="input-gemini-key" autocomplete="off" placeholder="Cole sua chave AIzaSy... aqui" />
+      </label>
+
+      <label>Modelo Gemini Padrão
+        <select id="select-gemini-modelo-modal">
+          <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Padrão rápido)</option>
+          <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite</option>
+          <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+        </select>
+      </label>
+
+      <div id="gemini-modal-status" class="gemini-aviso" hidden></div>
+
+      <div class="acoes-linha sem-margem" style="justify-content: space-between;">
+        <button type="button" id="btn-limpar-gemini-key" class="btn-perigo">Remover Chave</button>
+        <div class="acoes-linha sem-margem">
+          <button type="button" id="btn-cancelar-gemini-key">Cancelar</button>
+          <button type="button" id="btn-salvar-gemini-key" class="btn-destaque">Testar e Salvar Conexão</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="./app.js"></script>
+</body>
+</html>

@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MedPlanner Offline — Espelho do Site de Referência</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-area">
+      <strong>MedPlanner</strong>
+      <span class="badge">Offline Local</span>
+      <span id="status-base" class="muted">Carregando base...</span>
+    </div>
+
+    <div class="pomodoro-box">
+      <span id="pomodoro-display">25:00</span>
+      <button id="btn-pomodoro-toggle" type="button">Iniciar</button>
+      <button id="btn-pomodoro-reset" type="button">Reset</button>
+      <button id="btn-palette" type="button" title="Atalho Ctrl+K">Busca (Ctrl+K)</button>
+      <button id="btn-tour" type="button">Tour</button>
+    </div>
+  </header>
+
+  <nav id="nav-abas" class="subnav">
+    <button data-aba="trilha" class="ativa">Trilha Diária</button>
+    <button data-aba="cronograma">Cronograma &amp; Pacing</button>
+    <button data-aba="grade">Grade do Edital</button>
+    <button data-aba="simulados">Simulados &amp; Bancas</button>
+    <button data-aba="mentor">Mentor IA &amp; Métricas</button>
+    <button data-aba="backup">Backup JSON</button>
+  </nav>
+
+  <main class="container">
+    <div id="banner-alerta" class="alerta-info"></div>
+
+    <!-- ABA 1: TRILHA DIÁRIA -->
+    <section id="aba-trilha" class="painel ativa">
+      <div class="grid-2">
+        <div class="card">
+          <h2>Registrar Sessão de Estudo / Questões</h2>
+          <form id="form-sessao" class="form-grid">
+            <label>Tema
+              <input type="text" id="sessao-tema" list="datalist-temas" placeholder="Ex.: Sífilis" required />
+            </label>
+            <datalist id="datalist-temas"></datalist>
+
+            <div class="row-2">
+              <label>Minutos gastos
+                <input type="number" id="sessao-minutos" min="1" value="30" required />
+              </label>
+              <label>Questões feitas
+                <input type="number" id="sessao-questoes" min="0" value="15" required />
+              </label>
+            </div>
+
+            <div class="row-2">
+              <label>Acertos
+                <input type="number" id="sessao-acertos" min="0" value="12" required />
+              </label>
+              <label>Avaliação FSRS
+                <select id="sessao-fsrs">
+                  <option value="1">1 — Novamente</option>
+                  <option value="2">2 — Difícil</option>
+                  <option value="3" selected>3 — Bom</option>
+                  <option value="4">4 — Fácil</option>
+                </select>
+              </label>
+            </div>
+
+            <label>Categoria de Erro (se errou alguma)
+              <select id="sessao-erro">
+                <option value="">Sem erro / Acerto pleno</option>
+                <option value="Falha Teórica">Falha Teórica</option>
+                <option value="Pegadinha">Pegadinha</option>
+                <option value="Falta de Atenção">Falta de Atenção</option>
+                <option value="Excesso de Confiança">Excesso de Confiança</option>
+                <option value="Lacuna">Lacuna</option>
+                <option value="Tempo de Prova">Tempo de Prova</option>
+              </select>
+            </label>
+
+            <button type="submit" class="btn-primario">Salvar Sessão Local</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="cabecalho-bloco">
+            <h2>Histórico de Sessões</h2>
+            <select id="filtro-periodo">
+              <option value="todos">Todo o histórico</option>
+              <option value="hoje">Hoje</option>
+              <option value="7d">Últimos 7 Dias</option>
+              <option value="30d">Últimos 30 Dias</option>
+            </select>
+          </div>
+          <ul id="lista-sessoes" class="lista-limpa"></ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABA 2: CRONOGRAMA & PACING -->
+    <section id="aba-cronograma" class="painel">
+      <div class="card">
+        <h2>Telemetria de Ritmo e Capacidade (Meta &le; 2,50 min/Q)</h2>
+        <div id="resumo-pacing" class="kpis-grid"></div>
+        <div class="acoes-linha">
+          <button id="btn-alocar-buffer" type="button">Alocar Atrasos no Buffer Day</button>
+          <button id="btn-rebalancear-excedentes" type="button">Rebalancear Excedentes</button>
+        </div>
+        <p id="log-rebalanceamento" class="muted"></p>
+      </div>
+
+      <div class="card">
+        <h3>Capacidade por Dia da Semana (Domingo = 0h padrão)</h3>
+        <div id="grade-dias-semana" class="dias-grid"></div>
+        <button id="btn-salvar-horas" type="button" class="btn-primario">Salvar Capacidade Semanal</button>
+      </div>
+    </section>
+
+    <!-- ABA 3: GRADE DO EDITAL -->
+    <section id="aba-grade" class="painel">
+      <div class="card">
+        <div class="cabecalho-bloco">
+          <h2>Grade do Edital e Prioridades</h2>
+          <span id="resumo-totais-edital" class="badge"></span>
+        </div>
+        <div class="filtros-linha">
+          <input type="search" id="filtro-busca-tema" placeholder="Buscar tema..." />
+          <select id="filtro-area">
+            <option value="todas">Todas as Áreas</option>
+            <option value="Clínica Médica">Clínica Médica</option>
+            <option value="Cirurgia">Cirurgia</option>
+            <option value="G.O">G.O</option>
+            <option value="Pediatria">Pediatria</option>
+            <option value="Preventiva">Preventiva</option>
+          </select>
+          <select id="filtro-prioridade">
+            <option value="todas">Todas as Prioridades</option>
+            <option value="1º Diamante">1º Diamante</option>
+            <option value="2º Verde">2º Verde</option>
+            <option value="3º Amarelo">3º Amarelo</option>
+            <option value="4º Vermelho">4º Vermelho</option>
+          </select>
+        </div>
+        <ul id="lista-temas" class="lista-limpa"></ul>
+      </div>
+    </section>
+
+    <!-- ABA 4: SIMULADOS & BANCAS -->
+    <section id="aba-simulados" class="painel">
+      <div class="card">
+        <div class="cabecalho-bloco">
+          <div>
+            <h2>Mock Exam Engine — Simulados e Bancas</h2>
+            <p class="muted">Compare tempo, meta &le; 2,5 min/Q e rebalanceie temas teóricos em cascata.</p>
+          </div>
+          <button id="btn-abrir-modal-simulado" type="button" class="btn-primario">+ Registrar Simulado</button>
+        </div>
+        <div id="lista-simulados"></div>
+      </div>
+
+      <div class="card">
+        <div class="cabecalho-bloco">
+          <h3>Notas de Corte e Temas por Banca</h3>
+          <select id="select-banca"></select>
+        </div>
+        <div id="detalhe-banca"></div>
+      </div>
+
+      <div class="card">
+        <h3>Alertas de Diretrizes (2016–2024)</h3>
+        <div id="lista-diretrizes"></div>
+      </div>
+    </section>
+
+    <!-- ABA 5: MENTOR IA & MÉTRICAS -->
+    <section id="aba-mentor" class="painel">
+      <div class="card">
+        <h2>Mentor IA &amp; Preceptor de R1</h2>
+        <div class="row-2">
+          <label>Chave Gemini API (opcional para teste online)
+            <input type="password" id="input-gemini-key" placeholder="Cole sua chave apenas para teste online" />
+          </label>
+          <label>Pergunta livre ao Mentor IA
+            <input type="text" id="input-pergunta-ia" placeholder="Ex.: Como distribuir revisão de Clínica Médica?" />
+          </label>
+        </div>
+        <div class="acoes-linha">
+          <button type="button" data-acao-ia="Prescrição dos 7 Dias">Prescrição dos 7 Dias</button>
+          <button type="button" data-acao-ia="Raio-X dos Pontos Fracos">Raio-X dos Pontos Fracos</button>
+          <button type="button" data-acao-ia="Tática da Minha Banca">Tática da Minha Banca</button>
+          <button type="button" data-acao-ia="Diagnóstico de Velocidade">Diagnóstico de Velocidade</button>
+          <button type="button" data-acao-ia="Auto-Calibrar Cronograma">Auto-Calibrar Cronograma</button>
+          <button type="button" data-acao-ia="Consultar IA (Perguntar)" class="btn-primario">Consultar IA (Perguntar)</button>
+        </div>
+        <pre id="saida-mentor-ia" class="saida-box"></pre>
+      </div>
+    </section>
+
+    <!-- ABA 6: BACKUP JSON -->
+    <section id="aba-backup" class="painel">
+      <div class="card">
+        <h2>Backup e Restauração Local (.json)</h2>
+        <div class="acoes-linha">
+          <button id="btn-exportar" type="button" class="btn-primario">Exportar Backup JSON</button>
+          <label class="btn-secundario">
+            Importar Backup JSON
+            <input type="file" id="input-importar" accept=".json,application/json" hidden />
+          </label>
+          <button id="btn-limpar-local" type="button">Resetar Estado Local</button>
+        </div>
+        <pre id="preview-estado" class="saida-box"></pre>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL REGISTRAR SIMULADO -->
+  <dialog id="modal-simulado" class="modal">
+    <form id="form-simulado" method="dialog" class="form-grid">
+      <h3>Registrar Simulado (Rebalanceamento Automático)</h3>
+      <p class="muted">Se consumir a capacidade do dia, os novos temas teóricos serão empurrados para os próximos dias.</p>
+
+      <label>Título / Banca / Prova
+        <input type="text" id="sim-titulo" placeholder="Ex.: Simulado PSU-MG 2026" required />
+      </label>
+
+      <div class="row-2">
+        <label>Total de Questões
+          <input type="number" id="sim-questoes" min="1" value="84" required />
+        </label>
+        <label>Acertos Totais
+          <input type="number" id="sim-acertos" min="0" value="60" required />
+        </label>
+      </div>
+
+      <div class="row-2">
+        <label>Duração Real (minutos)
+          <input type="number" id="sim-minutos" min="1" value="210" required />
+        </label>
+        <label>Banca de Referência
+          <select id="sim-banca"></select>
+        </label>
+      </div>
+
+      <div class="acoes-linha">
+        <button type="button" id="btn-fechar-modal-simulado">Cancelar</button>
+        <button type="submit" class="btn-primario">Salvar e Rebalancear Hoje</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- COMMAND PALETTE (CTRL+K) -->
+  <dialog id="modal-palette" class="modal">
+    <div class="form-grid">
+      <h3>Command Palette (Ctrl+K)</h3>
+      <input type="search" id="palette-input" placeholder="Digite uma aba, tema ou ação..." />
+      <ul id="palette-resultados" class="lista-limpa"></ul>
+      <button type="button" id="btn-fechar-palette">Fechar</button>
+    </div>
+  </dialog>
+
+  <script src="./app.js"></script>
+</body>
+</html>

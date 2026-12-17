@@ -1,0 +1,6 @@
+{
+  "name": "MedPlanner — Residência Médica",
+  "description": "Planejador estratégico offline-first para residência médica com trilha diária, pacing, edital por blocos, simulados, inteligência de bancas e mentor IA.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
