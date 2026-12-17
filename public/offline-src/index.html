@@ -163,6 +163,8 @@
 
         <div id="resumo-meta-corte" class="kpis-grid" style="margin-top: 12px;"></div>
 
+        <div id="resumo-areas-cronograma" style="margin-top: 12px;"></div>
+
         <div class="row-5" style="margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border);">
           <label>Banca Alvo
             <select id="meta-banca-alvo"></select>
@@ -472,6 +474,23 @@
           </label>
           <button id="btn-limpar-local" type="button" class="btn-perigo">Resetar Estado Local</button>
         </div>
+
+        <div style="margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border);">
+          <div class="cabecalho-bloco" style="margin-bottom: 8px;">
+            <div>
+              <h3 style="margin: 0;">Importar / Mesclar Direto do Questmed (Sem Salvar Arquivo)</h3>
+              <p class="muted sem-margem">Cole o JSON gerado pelo Nanobrowser ou linhas copiadas da tabela do Questmed (Área/Tema, Questões, Acertos). Atualiza as 5 Grandes Áreas e preserva seus simulados e sessões manuais.</p>
+            </div>
+            <button id="btn-copiar-prompt-questmed" type="button" class="btn-sm">Copiar Prompt Nanobrowser</button>
+          </div>
+          <div class="form-grid">
+            <textarea id="input-questmed-texto" rows="5" placeholder='Cole aqui o JSON do Nanobrowser (ex.: {"sessoes": [...]}) ou linhas tabulares como:&#10;Ginecologia e Obstetrícia	1034	568&#10;Clínica Médica	1249	750'></textarea>
+            <div class="acoes-linha sem-margem">
+              <button id="btn-mesclar-questmed" type="button" class="btn-destaque">Mesclar com Meus Dados</button>
+            </div>
+          </div>
+        </div>
+
         <pre id="preview-estado" class="saida-box"></pre>
       </div>
     </section>
@@ -731,10 +750,15 @@
       <div class="card-check">
         <strong>No Android (Poco M8 Pro 5G via Google Chrome):</strong>
         <ol class="muted" style="margin:6px 0 0 18px; padding:0;">
-          <li>Toque nos <strong>3 pontinhos (⋮)</strong> no canto superior direito do Chrome.</li>
-          <li>Escolha <strong>Instalar aplicativo</strong> ou <strong>Adicionar à tela inicial</strong>.</li>
-          <li>Confirme em <strong>Instalar</strong>: o app abrirá em tela cheia e funcionará offline.</li>
+          <li>Abra o link no <strong>Google Chrome</strong> (se abriu no Mi Browser ou dentro do WhatsApp, copie o link e cole no Chrome).</li>
+          <li>Toque nos <strong>3 pontinhos (⋮)</strong> no canto superior direito.</li>
+          <li>Toque em <strong>Adicionar à tela inicial</strong> → escolha <strong>Instalar</strong> (ou <strong>Instalar aplicativo</strong>).</li>
+          <li>Se ainda não aparecer, recarregue a página após atualizar o GitHub Pages.</li>
         </ol>
+      </div>
+      <div class="card-check">
+        <strong>Ou gerar arquivo .APK direto:</strong>
+        <p class="muted" style="margin:6px 0 0;">Acesse <strong>pwabuilder.com</strong>, cole o link do seu GitHub Pages e baixe o pacote Android (<strong>.apk</strong>).</p>
       </div>
       <div class="card-check">
         <strong>No iPhone / iPad (Safari):</strong>

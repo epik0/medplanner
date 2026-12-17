@@ -10,6 +10,7 @@ import type {
   TemaEdital,
 } from "../types";
 import {
+  calcularDesempenhoPorGrandeArea,
   calcularFilaPrioridade,
   calcularMetaVsCorte,
   calcularPacing,
@@ -120,14 +121,20 @@ export function CronogramaTab({
     [bancaAlvoObj, metaEdit, desempenhoAuto, diasAtivosSemana]
   );
 
+  const { porArea, taxasPorArea } = useMemo(
+    () => calcularDesempenhoPorGrandeArea(temas, sessoes),
+    [temas, sessoes]
+  );
+
   const filaPriorizada = useMemo(
     () =>
       calcularFilaPrioridade(
         temas.filter((t) => !isTemaConcluido(t)),
         bancas,
-        pesosEdit
+        pesosEdit,
+        taxasPorArea
       ).slice(0, 20),
-    [temas, bancas, pesosEdit]
+    [temas, bancas, pesosEdit, taxasPorArea]
   );
 
   function handleSalvar() {
@@ -246,6 +253,30 @@ export function CronogramaTab({
             </div>
           </div>
         </div>
+
+        {porArea.some((a) => a.qTotal > 0) && (
+          <div className="mt-4 pt-3 border-t border-slate-200">
+            <div className="text-xs font-medium text-slate-500 mb-2">
+              Desempenho por Grande Área (usado na calibração da fila quando o tema ainda não tem histórico próprio)
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+              {porArea.map((ar) => (
+                <div
+                  key={ar.id}
+                  className="border border-slate-200 rounded-lg px-3 py-2 bg-slate-50/60 text-xs"
+                >
+                  <div className="font-semibold text-slate-800">{ar.curto}</div>
+                  <div className="font-mono font-bold text-slate-900 mt-0.5">
+                    {ar.qTotal > 0 ? `${ar.taxa.toFixed(1)}%` : "—"}
+                  </div>
+                  <div className="text-[11px] text-slate-500 tabular-nums">
+                    {ar.qTotal > 0 ? `${ar.acTotal}/${ar.qTotal} qts` : "Sem base"}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 mt-4 pt-4 border-t border-slate-200">
           <div>
@@ -431,9 +462,15 @@ export function CronogramaTab({
                   </td>
                   <td className="py-2.5 pr-3 text-xs">
                     {t.semHistorico ? (
-                      <span className="text-amber-700 font-medium">
-                        Sem base de questões (50%)
-                      </span>
+                      t.usouMediaArea ? (
+                        <span className="text-blue-700 font-medium">
+                          Média da área ({(t.taxaAcerto * 100).toFixed(0)}%)
+                        </span>
+                      ) : (
+                        <span className="text-amber-700 font-medium">
+                          Sem base de questões (50%)
+                        </span>
+                      )
                     ) : (
                       <span className="font-mono text-slate-800">
                         {(t.taxaAcerto * 100).toFixed(0)}% ({t.acertos}/

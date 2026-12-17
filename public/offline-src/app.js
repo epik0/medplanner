@@ -1000,7 +1000,118 @@ function estimarIncidenciaTemaNaBanca(temaObj, bancaObj) {
   return Number(Math.max(0.15, Math.min(1, baseInc)).toFixed(4));
 }
 
-function calcularFilaPrioridade(temas, bancas, pesosBancas = {}) {
+function identificarGrandeArea(texto) {
+  const norm = normalizarTexto(texto);
+  if (!norm) return null;
+  if (norm.includes("preventiva") || norm.includes("saude coletiva") || norm.includes("epidemiologia") || norm.includes("medicina de familia") || norm === "mfc" || norm === "sus") {
+    return "Preventiva";
+  }
+  if (norm.includes("ginecologia") || norm.includes("obstetricia") || norm === "g.o" || norm === "go" || norm === "g.o.") {
+    return "G.O";
+  }
+  if (norm.includes("pediatria") || norm.includes("neonatologia")) {
+    return "Pediatria";
+  }
+  if (norm.includes("cirurgia")) {
+    return "Cirurgia";
+  }
+  if (norm.includes("clinica medica") || norm === "clinica") {
+    return "Clínica Médica";
+  }
+  return null;
+}
+
+function encontrarTemaEditalCorrespondente(nome, temas) {
+  const qNorm = normalizarTexto(nome);
+  if (!qNorm || !Array.isArray(temas) || !temas.length) return null;
+
+  const exato = temas.find(t => normalizarTexto(t.tema) === qNorm);
+  if (exato) return exato;
+
+  if (identificarGrandeArea(nome)) {
+    const tokensArea = qNorm.split(/[^a-z0-9]+/).filter(Boolean);
+    if (tokensArea.length <= 3) return null;
+  }
+
+  if (qNorm.length >= 6) {
+    const porSub = temas.find(t => {
+      const tNorm = normalizarTexto(t.tema);
+      return tNorm.includes(qNorm) || qNorm.includes(tNorm);
+    });
+    if (porSub) return porSub;
+  }
+
+  const stopwords = new Set(["com", "para", "das", "dos", "sobre", "em", "de", "da", "do", "geral", "introducao", "abordagem"]);
+  const tokensQ = qNorm.split(/[^a-z0-9]+/).filter(w => w.length >= 4 && !stopwords.has(w));
+  if (!tokensQ.length) return null;
+
+  let melhor = null;
+  let melhorScore = 0;
+  for (const t of temas) {
+    const tokensT = normalizarTexto(t.tema).split(/[^a-z0-9]+/).filter(w => w.length >= 4 && !stopwords.has(w));
+    if (!tokensT.length) continue;
+    const comuns = tokensQ.filter(w => tokensT.some(wt => wt === w || wt.includes(w) || w.includes(wt))).length;
+    const score = comuns / Math.max(tokensQ.length, 1);
+    if (score >= 0.6 && score > melhorScore) {
+      melhorScore = score;
+      melhor = t;
+    }
+  }
+  return melhor;
+}
+
+function calcularDesempenhoPorGrandeArea(temas, sessoes = []) {
+  const listaTemas = Array.isArray(temas) ? temas : [];
+  const listaSessoes = Array.isArray(sessoes) ? sessoes : [];
+  const areasDef = [
+    { id: "Clínica Médica", curto: "Clínica" },
+    { id: "Cirurgia", curto: "Cirurgia" },
+    { id: "G.O", curto: "G.O." },
+    { id: "Pediatria", curto: "Pediatria" },
+    { id: "Preventiva", curto: "Preventiva" }
+  ];
+  const extras = {
+    "Clínica Médica": { q: 0, ac: 0 },
+    "Cirurgia": { q: 0, ac: 0 },
+    "G.O": { q: 0, ac: 0 },
+    "Pediatria": { q: 0, ac: 0 },
+    "Preventiva": { q: 0, ac: 0 }
+  };
+
+  for (const s of listaSessoes) {
+    const q = Math.max(0, Number(s.questoes || 0));
+    const ac = Math.max(0, Math.min(q, Number(s.acertos || 0)));
+    if (q <= 0) continue;
+    const matchTema = encontrarTemaEditalCorrespondente(s.tema, listaTemas);
+    if (matchTema && Number(matchTema.questoes || 0) > 0) continue;
+    const areaAlvo = (matchTema && matchTema.area) || identificarGrandeArea(s.tema);
+    if (areaAlvo && extras[areaAlvo]) {
+      extras[areaAlvo].q += q;
+      extras[areaAlvo].ac += ac;
+    }
+  }
+
+  const taxasPorArea = {};
+  const porArea = areasDef.map(ar => {
+    const lista = listaTemas.filter(t => normalizarTexto(t.area) === normalizarTexto(ar.id));
+    const estudados = lista.filter(isTemaConcluido).length;
+    const qTemas = lista.reduce((s, t) => s + Number(t.questoes || 0), 0);
+    const acTemas = lista.reduce((s, t) => s + Number(t.acertos || 0), 0);
+    const qTotal = qTemas + (extras[ar.id]?.q || 0);
+    const acTotal = acTemas + (extras[ar.id]?.ac || 0);
+    const errosArea = Math.max(0, qTotal - acTotal);
+    const taxa = qTotal > 0 ? (acTotal / qTotal) * 100 : 0;
+    const taxaNorm = qTotal > 0 ? acTotal / qTotal : null;
+    if (taxaNorm !== null) taxasPorArea[ar.id] = taxaNorm;
+    const progresso = lista.length > 0 ? (estudados / lista.length) * 100 : 0;
+    const diag = qTotal === 0 ? "Sem dados" : taxa >= 80 ? "Competitivo (≥80%)" : taxa >= 65 ? "Em evolução" : "Alerta (<65%)";
+    return { ...ar, totalTemas: lista.length, estudados, qTotal, acTotal, errosArea, taxa, taxaNorm, progresso, diag };
+  });
+
+  return { porArea, taxasPorArea };
+}
+
+function calcularFilaPrioridade(temas, bancas, pesosBancas = {}, taxasPorArea = {}) {
   if (!Array.isArray(temas) || !temas.length) return [];
   const bancasValidas = Array.isArray(bancas) ? bancas : [];
 
@@ -1024,7 +1135,10 @@ function calcularFilaPrioridade(temas, bancas, pesosBancas = {}) {
 
     const taxaNorm = questoesFeitas > 0 ? normalizarTaxaAcerto(bruto) : null;
     const semHistorico = questoesFeitas <= 0 || taxaNorm === null;
-    const taxaAcerto = semHistorico ? 0.5 : taxaNorm;
+    const areaCanon = identificarGrandeArea(temaObj.area) || String(temaObj.area || "");
+    const mediaArea = semHistorico && typeof taxasPorArea[areaCanon] === "number" ? taxasPorArea[areaCanon] : null;
+    const usouMediaArea = semHistorico && mediaArea !== null;
+    const taxaAcerto = semHistorico ? (mediaArea !== null ? mediaArea : 0.5) : taxaNorm;
     const fatorErro = Number((1 - taxaAcerto).toFixed(4));
 
     const incidenciaPonderada = Number(
@@ -1038,7 +1152,8 @@ function calcularFilaPrioridade(temas, bancas, pesosBancas = {}) {
       incidenciaPonderada,
       taxaAcerto,
       fatorErro,
-      semHistorico
+      semHistorico,
+      usouMediaArea
     };
   }).sort((a, b) => {
     if (b.scorePrioridade !== a.scorePrioridade) return b.scorePrioridade - a.scorePrioridade;
@@ -1325,8 +1440,9 @@ function montarContextoPrioridadeEMeta() {
     diasAtivosSemana: diasAtivos
   });
 
+  const { taxasPorArea } = calcularDesempenhoPorGrandeArea(estado.temas, estado.sessoes);
   const pendentes = Array.isArray(estado.temas) ? estado.temas.filter(t => !isTemaConcluido(t)) : [];
-  const filaPrioridade = calcularFilaPrioridade(pendentes, bancas, pesos);
+  const filaPrioridade = calcularFilaPrioridade(pendentes, bancas, pesos, taxasPorArea);
   return { filaPrioridade, resumoMeta };
 }
 
@@ -1524,24 +1640,7 @@ function calcularMetricasMentorCompletas() {
     } else consolidados += 1;
   });
 
-  const areasDef = [
-    { id: "Clínica Médica", curto: "Clínica" },
-    { id: "Cirurgia", curto: "Cirurgia" },
-    { id: "G.O", curto: "G.O." },
-    { id: "Pediatria", curto: "Pediatria" },
-    { id: "Preventiva", curto: "Preventiva" }
-  ];
-  const porArea = areasDef.map(ar => {
-    const lista = estado.temas.filter(t => normalizarTexto(t.area) === normalizarTexto(ar.id));
-    const estudados = lista.filter(isTemaConcluido).length;
-    const qTotal = lista.reduce((s, t) => s + Number(t.questoes || 0), 0);
-    const acTotal = lista.reduce((s, t) => s + Number(t.acertos || 0), 0);
-    const errosArea = Math.max(0, qTotal - acTotal);
-    const taxa = qTotal > 0 ? (acTotal / qTotal) * 100 : 0;
-    const progresso = lista.length > 0 ? (estudados / lista.length) * 100 : 0;
-    const diag = qTotal === 0 ? "Sem dados" : taxa >= 80 ? "Competitivo (≥80%)" : taxa >= 65 ? "Em evolução" : "Alerta (<65%)";
-    return { ...ar, totalTemas: lista.length, estudados, qTotal, acTotal, errosArea, taxa, progresso, diag };
-  });
+  const { porArea } = calcularDesempenhoPorGrandeArea(estado.temas, estado.sessoes);
 
   const sessoesPorSem = estado.sessoes.length > 0
     ? Math.max(1, Math.round(horasSemanaTot / Math.max(0.5, tempoMedioTema / 60 || 1)))
@@ -2481,6 +2580,28 @@ function renderizarMetaEPrioridade() {
     `;
   }
 
+  const { porArea: areasCron, taxasPorArea } = calcularDesempenhoPorGrandeArea(estado.temas, estado.sessoes);
+
+  const areasHost = document.getElementById("resumo-areas-cronograma");
+  if (areasHost) {
+    if (areasCron.some(a => a.qTotal > 0)) {
+      areasHost.innerHTML = `
+        <div class="muted" style="font-size:0.78rem; margin-bottom:6px;">Desempenho por Grande Área (calibra a fila quando o tema ainda não tem histórico próprio)</div>
+        <div class="row-5">
+          ${areasCron.map(ar => `
+            <div class="kpi-item" style="padding:8px 10px;">
+              <div class="muted" style="font-size:0.74rem;">${escapeHtml(ar.curto)}</div>
+              <strong>${ar.qTotal > 0 ? `${ar.taxa.toFixed(1)}%` : "—"}</strong>
+              <div class="muted" style="font-size:0.72rem;">${ar.qTotal > 0 ? `${ar.acTotal}/${ar.qTotal} qts` : "Sem base"}</div>
+            </div>
+          `).join("")}
+        </div>
+      `;
+    } else {
+      areasHost.innerHTML = "";
+    }
+  }
+
   const pesosGridEl = document.getElementById("pesos-bancas-grid");
   if (pesosGridEl && bancas.length) {
     pesosGridEl.innerHTML = bancas.map(b => `
@@ -2491,7 +2612,7 @@ function renderizarMetaEPrioridade() {
   const filaHost = document.getElementById("tabela-fila-prioridade");
   if (filaHost) {
     const pendentes = estado.temas.filter(t => !isTemaConcluido(t));
-    const ordenados = calcularFilaPrioridade(pendentes, bancas, pesos).slice(0, 20);
+    const ordenados = calcularFilaPrioridade(pendentes, bancas, pesos, taxasPorArea).slice(0, 20);
     if (!ordenados.length) {
       filaHost.innerHTML = `<p class="muted">Todos os temas do edital estão concluídos.</p>`;
     } else {
@@ -2513,7 +2634,7 @@ function renderizarMetaEPrioridade() {
                 <td>${idx + 1}</td>
                 <td><strong>${escapeHtml(t.tema)}</strong><div class="muted">${escapeHtml(t.bloco)} · ${escapeHtml(t.area)}</div></td>
                 <td>${(t.incidenciaPonderada * 100).toFixed(0)}%</td>
-                <td>${t.semHistorico ? `<span class="muted">Sem base de questões (50%)</span>` : `${(t.taxaAcerto * 100).toFixed(0)}% (${t.acertos}/${t.questoes})`}</td>
+                <td>${t.semHistorico ? (t.usouMediaArea ? `<span style="color:var(--primary);font-weight:600;">Média da área (${(t.taxaAcerto * 100).toFixed(0)}%)</span>` : `<span class="muted">Sem base de questões (50%)</span>`) : `${(t.taxaAcerto * 100).toFixed(0)}% (${t.acertos}/${t.questoes})`}</td>
                 <td><strong>${t.scorePrioridade.toFixed(1)}</strong></td>
                 <td><button type="button" class="btn-sm" data-tema-qbank="${encodeURIComponent(t.tema)}">QBank</button></td>
               </tr>
@@ -2996,6 +3117,165 @@ document.getElementById("input-importar")?.addEventListener("change", e => {
   reader.readAsText(file);
 });
 
+const PROMPT_NANOBROWSER_QUESTMED = [
+  "Você é um agente extrator de dados lendo a minha conta já logada na plataforma Questmed.",
+  "",
+  "REGRAS CRÍTICAS DE NAVEGAÇÃO (NÃO ENTRE EM LOOP):",
+  "1. FILTRO DE PERÍODO: Se o seletor de período já estiver em \"Todo o período\" (ou \"Sempre\" / \"Desde o início\"), NÃO clique nem tente abri-lo.",
+  "2. LEIA PRIMEIRO A TELA ATUAL: Extraia total de questões, acertos, erros, aproveitamento geral e \"Desempenho por Área\" (e temas/simulados se visíveis sem travar).",
+  "3. Responda EXCLUSIVAMENTE com um objeto JSON válido nesta estrutura:",
+  "{",
+  "  \"versaoBackup\": \"medplanner-json-v2\",",
+  "  \"exportadoEm\": \"2026-12-17T12:00:00.000Z\",",
+  "  \"metaConfig\": { \"desempenhoAtualPontos\": 59.7 },",
+  "  \"sessoes\": [",
+  "    { \"id\": \"qm-s-001\", \"data\": \"2026-12-17T12:00:00.000Z\", \"tema\": \"Nome da Área ou Tema\", \"minutos\": 120, \"questoes\": 100, \"acertos\": 60, \"fsrs\": 2, \"erro\": \"\", \"tipoEstudo\": \"Bateria QBank\" }",
+  "  ],",
+  "  \"simulados\": []",
+  "}"
+].join("\n");
+
+function converterEntradaQuestmedParaEstado(textoBruto) {
+  const limpo = String(textoBruto || "").trim();
+  if (!limpo) throw new Error("Cole um JSON válido ou linhas da tabela do Questmed.");
+  const semFence = limpo.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+
+  if (semFence.startsWith("{")) {
+    const parsed = JSON.parse(semFence);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error("JSON inválido.");
+    }
+    return parsed;
+  }
+
+  const linhas = semFence.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const sessoes = [];
+  const agoraIso = new Date().toISOString();
+  linhas.forEach((linha, idx) => {
+    const partes = linha.includes("\t") ? linha.split("\t") : (linha.includes(";") ? linha.split(";") : linha.split("|"));
+    const cols = partes.map(p => p.trim()).filter(Boolean);
+    if (cols.length < 3) return;
+    const nome = cols[0];
+    const q = Number(cols[1].replace(/[^\d]/g, ""));
+    const ac = Number(cols[2].replace(/[^\d]/g, ""));
+    if (!nome || !Number.isFinite(q) || q <= 0 || !Number.isFinite(ac)) return;
+    const acertosVal = Math.max(0, Math.min(q, ac));
+    const pct = (acertosVal / q) * 100;
+    const fsrs = pct >= 85 ? 4 : pct >= 70 ? 3 : pct >= 55 ? 2 : 1;
+    sessoes.push({
+      id: `qm-tab-${Date.now()}-${idx}`,
+      data: agoraIso,
+      tema: nome,
+      minutos: Math.max(5, q * 2),
+      questoes: q,
+      acertos: acertosVal,
+      fsrs,
+      erro: "",
+      tipoEstudo: "Bateria QBank",
+      origem: "questmed"
+    });
+  });
+
+  if (!sessoes.length) {
+    throw new Error("Formato não reconhecido. Cole o JSON do Nanobrowser ou linhas com Nome, Questões e Acertos.");
+  }
+  const totQ = sessoes.reduce((s, x) => s + x.questoes, 0);
+  const totAc = sessoes.reduce((s, x) => s + x.acertos, 0);
+  return {
+    sessoes,
+    simulados: [],
+    metaConfig: {
+      desempenhoAtualPontos: totQ > 0 ? Number(((totAc / totQ) * 100).toFixed(1)) : null
+    }
+  };
+}
+
+function mesclarDadosQuestmedLocal(payload) {
+  const isQm = s => s.origem === "questmed" || String(s.id || "").startsWith("qm-");
+  const sessoesManuais = estado.sessoes.filter(s => !isQm(s));
+  const novasSessoes = (Array.isArray(payload.sessoes) ? payload.sessoes : []).map(s => ({
+    ...s,
+    origem: s.origem || (String(s.id || "").startsWith("qm-") ? "questmed" : undefined)
+  }));
+
+  const simMap = new Map();
+  estado.simulados.forEach(sim => simMap.set(sim.id || `${normalizarTexto(sim.titulo)}|${(sim.data || "").slice(0, 10)}`, sim));
+  (Array.isArray(payload.simulados) ? payload.simulados : []).forEach(sim => {
+    simMap.set(sim.id || `${normalizarTexto(sim.titulo)}|${(sim.data || "").slice(0, 10)}`, sim);
+  });
+
+  let temasCasados = 0;
+  if (Array.isArray(payload.temas)) {
+    payload.temas.forEach(tImp => {
+      const qImp = Number(tImp.questoes || 0);
+      if (qImp <= 0) return;
+      const alvo = encontrarTemaEditalCorrespondente(tImp.tema, estado.temas);
+      if (alvo) {
+        alvo.questoes = qImp;
+        alvo.acertos = tImp.acertos != null ? Number(tImp.acertos) : alvo.acertos;
+        alvo.status = tImp.status || "Concluído";
+        temasCasados += 1;
+      }
+    });
+  }
+
+  novasSessoes.forEach(s => {
+    const q = Number(s.questoes || 0);
+    const ac = Number(s.acertos || 0);
+    if (q <= 0) return;
+    const alvo = encontrarTemaEditalCorrespondente(s.tema, estado.temas);
+    if (alvo) {
+      alvo.questoes = Math.max(Number(alvo.questoes || 0), q);
+      alvo.acertos = Math.max(Number(alvo.acertos || 0), ac);
+      alvo.status = "Concluído";
+      temasCasados += 1;
+    }
+  });
+
+  estado.sessoes = [...sessoesManuais, ...novasSessoes];
+  estado.simulados = Array.from(simMap.values());
+  if (payload.metaConfig?.desempenhoAtualPontos != null) {
+    estado.metaConfig = {
+      ...(estado.metaConfig || clonePadrao().metaConfig),
+      desempenhoAtualPontos: Number(payload.metaConfig.desempenhoAtualPontos)
+    };
+  }
+  if (payload.temaVisual === "claro" || payload.temaVisual === "escuro") {
+    aplicarTemaVisual(payload.temaVisual);
+  }
+  return {
+    sessoesCount: novasSessoes.length,
+    totalQ: novasSessoes.reduce((acc, s) => acc + Number(s.questoes || 0), 0),
+    totalAc: novasSessoes.reduce((acc, s) => acc + Number(s.acertos || 0), 0),
+    temasCasados
+  };
+}
+
+document.getElementById("btn-copiar-prompt-questmed")?.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(PROMPT_NANOBROWSER_QUESTMED);
+    mostrarBanner("Prompt do Nanobrowser copiado! Deixe o Questmed em 'Todo o período' e cole lá.", "ok");
+  } catch {
+    mostrarBanner("Não foi possível copiar automaticamente neste navegador.", "aviso");
+  }
+});
+
+document.getElementById("btn-mesclar-questmed")?.addEventListener("click", () => {
+  const txtEl = document.getElementById("input-questmed-texto");
+  try {
+    const payload = converterEntradaQuestmedParaEstado(txtEl?.value || "");
+    const res = mesclarDadosQuestmedLocal(payload);
+    if (txtEl) txtEl.value = "";
+    salvarEstado();
+    mostrarBanner(
+      `Questmed mesclado: ${res.sessoesCount} registro(s), ${res.totalQ} questões (${res.totalAc} acertos)${res.temasCasados > 0 ? ` e ${res.temasCasados} tema(s) atualizados` : ""}.`,
+      "ok"
+    );
+  } catch (err) {
+    mostrarBanner(err?.message || "Erro ao interpretar os dados colados.", "erro");
+  }
+});
+
 const btnLimpar = document.getElementById("btn-limpar-local");
 btnLimpar?.addEventListener("click", () => {
   if (!confirmarReset) {
@@ -3371,7 +3651,7 @@ function inicializarPWA() {
       btnInstalar.hidden = true;
       return;
     }
-    btnInstalar.hidden = !(deferredInstallPrompt || isIOS || (isMobile && window.location.protocol !== "file:"));
+    btnInstalar.hidden = window.location.protocol === "file:";
   }
 
   window.addEventListener("beforeinstallprompt", (e) => {

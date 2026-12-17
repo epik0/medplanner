@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
-import { Download, RotateCcw, Upload } from "lucide-react";
+import { ClipboardPaste, Copy, Download, Merge, RotateCcw, Upload } from "lucide-react";
 import type { EstadoApp } from "../types";
+import { converterEntradaQuestmedParaEstado } from "../utils/planner";
 
 interface BackupTabProps {
   estado: EstadoApp;
@@ -9,6 +10,15 @@ interface BackupTabProps {
     novoEstado: Partial<EstadoApp>,
     temaImportado?: "claro" | "escuro"
   ) => void;
+  onMesclarQuestmed: (
+    payload: Partial<EstadoApp>,
+    temaImportado?: "claro" | "escuro"
+  ) => {
+    sessoesCount: number;
+    totalQ: number;
+    totalAc: number;
+    temasCasados: number;
+  };
   onResetarEstado: () => void;
 }
 
@@ -18,13 +28,31 @@ interface PayloadBackupJson extends Partial<EstadoApp> {
   temaVisual?: "claro" | "escuro";
 }
 
+const PROMPT_NANOBROWSER_QUESTMED = `Você é um agente extrator de dados lendo a minha conta já logada na plataforma Questmed.
+
+REGRAS CRÍTICAS DE NAVEGAÇÃO (NÃO ENTRE EM LOOP):
+1. FILTRO DE PERÍODO: Se o seletor de período já estiver em "Todo o período" (ou "Sempre" / "Desde o início"), NÃO clique nem tente abri-lo.
+2. LEIA PRIMEIRO A TELA ATUAL: Extraia total de questões, acertos, erros, aproveitamento geral e "Desempenho por Área" (e temas/simulados se visíveis sem travar).
+3. Responda EXCLUSIVAMENTE com um objeto JSON válido nesta estrutura:
+{
+  "versaoBackup": "medplanner-json-v2",
+  "exportadoEm": "2026-12-17T12:00:00.000Z",
+  "metaConfig": { "desempenhoAtualPontos": 59.7 },
+  "sessoes": [
+    { "id": "qm-s-001", "data": "2026-12-17T12:00:00.000Z", "tema": "Nome da Área ou Tema", "minutos": 120, "questoes": 100, "acertos": 60, "fsrs": 2, "erro": "", "tipoEstudo": "Bateria QBank" }
+  ],
+  "simulados": []
+}`;
+
 export function BackupTab({
   estado,
   temaVisual,
   onImportarEstado,
+  onMesclarQuestmed,
   onResetarEstado,
 }: BackupTabProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [textoColado, setTextoColado] = useState("");
   const [mensagem, setMensagem] = useState<{
     tipo: "ok" | "erro";
     texto: string;
@@ -113,6 +141,46 @@ export function BackupTab({
       }
     };
     reader.readAsText(file);
+  }
+
+  function handleMesclarTexto() {
+    try {
+      const convertido = converterEntradaQuestmedParaEstado(textoColado);
+      const { temaVisual: temaImp, ...payload } = convertido;
+      const res = onMesclarQuestmed(
+        payload,
+        temaImp === "claro" || temaImp === "escuro" ? temaImp : undefined
+      );
+      setTextoColado("");
+      setMensagem({
+        tipo: "ok",
+        texto: `Questmed mesclado: ${res.sessoesCount} registro(s), ${res.totalQ} questões (${res.totalAc} acertos)${res.temasCasados > 0 ? ` e ${res.temasCasados} tema(s) do edital atualizados` : ""}. Seus simulados e sessões manuais foram preservados.`,
+      });
+    } catch (err) {
+      setMensagem({
+        tipo: "erro",
+        texto:
+          err instanceof Error
+            ? err.message
+            : "Não foi possível interpretar o texto colado.",
+      });
+    }
+  }
+
+  async function handleCopiarPromptQuestmed() {
+    try {
+      await navigator.clipboard.writeText(PROMPT_NANOBROWSER_QUESTMED);
+      setMensagem({
+        tipo: "ok",
+        texto:
+          "Prompt do Nanobrowser copiado! Deixe o Questmed em 'Todo o período' e cole no Nanobrowser.",
+      });
+    } catch {
+      setMensagem({
+        tipo: "erro",
+        texto: "Não foi possível copiar automaticamente neste navegador.",
+      });
+    }
   }
 
   function handleConfirmarReset() {
@@ -221,6 +289,50 @@ export function BackupTab({
             {mensagem.texto}
           </div>
         )}
+
+        <div className="mt-6 pt-5 border-t border-slate-200">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-1.5">
+                <ClipboardPaste className="w-4 h-4 text-blue-700" />
+                <span>Importar / Mesclar Direto do Questmed (Sem Salvar Arquivo)</span>
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Cole o JSON gerado pelo Nanobrowser ou linhas copiadas da tabela do Questmed (Área/Tema, Questões, Acertos). Atualiza as 5 Grandes Áreas e preserva sessões manuais e simulados.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                void handleCopiarPromptQuestmed();
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg cursor-pointer whitespace-nowrap"
+            >
+              <Copy className="w-3.5 h-3.5 text-slate-500" />
+              <span>Copiar Prompt Nanobrowser</span>
+            </button>
+          </div>
+
+          <textarea
+            value={textoColado}
+            onChange={(e) => setTextoColado(e.target.value)}
+            rows={5}
+            placeholder='Cole aqui o JSON do Nanobrowser (ex.: {"sessoes": [...]}) ou linhas tabulares como:&#10;Ginecologia e Obstetrícia	1034	568&#10;Clínica Médica	1249	750'
+            className="w-full px-3 py-2 text-xs font-mono bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+          />
+
+          <div className="mt-2.5 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleMesclarTexto}
+              disabled={!textoColado.trim()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 rounded-lg cursor-pointer"
+            >
+              <Merge className="w-3.5 h-3.5" />
+              <span>Mesclar com Meus Dados</span>
+            </button>
+          </div>
+        </div>
 
         <div className="mt-5">
           <div className="text-xs font-medium text-slate-500 mb-2">

@@ -1,10 +1,12 @@
 import { estadoPadrao, META_RITMO_MIN_Q, STORAGE_KEY } from "../data/initialData";
 import type {
+  AreaMedica,
   BancaInfo,
   EstadoApp,
   MetaConfig,
   ResultadoMetaVsCorte,
   SessaoEstudo,
+  SimuladoRegistro,
   TemaEdital,
   TemaPriorizado,
 } from "../types";
@@ -360,10 +362,209 @@ function estimarIncidenciaTemaNaBanca(
   return Number(Math.max(0.15, Math.min(1, baseIncidencia)).toFixed(4));
 }
 
+export function identificarGrandeArea(
+  texto: string | null | undefined
+): AreaMedica | null {
+  const norm = normalizarTexto(texto);
+  if (!norm) return null;
+  if (
+    norm.includes("preventiva") ||
+    norm.includes("saude coletiva") ||
+    norm.includes("epidemiologia") ||
+    norm.includes("medicina de familia") ||
+    norm === "mfc" ||
+    norm === "sus"
+  ) {
+    return "Preventiva";
+  }
+  if (
+    norm.includes("ginecologia") ||
+    norm.includes("obstetricia") ||
+    norm === "g.o" ||
+    norm === "go" ||
+    norm === "g.o."
+  ) {
+    return "G.O";
+  }
+  if (norm.includes("pediatria") || norm.includes("neonatologia")) {
+    return "Pediatria";
+  }
+  if (norm.includes("cirurgia")) {
+    return "Cirurgia";
+  }
+  if (norm.includes("clinica medica") || norm === "clinica") {
+    return "Clínica Médica";
+  }
+  return null;
+}
+
+export function encontrarTemaEditalCorrespondente(
+  nome: string,
+  temas: TemaEdital[]
+): TemaEdital | null {
+  const qNorm = normalizarTexto(nome);
+  if (!qNorm || !Array.isArray(temas) || temas.length === 0) return null;
+
+  const exato = temas.find((t) => normalizarTexto(t.tema) === qNorm);
+  if (exato) return exato;
+
+  // Evita confundir nome puro de grande área com um tema específico
+  if (identificarGrandeArea(nome)) {
+    const qTokensArea = qNorm.split(/[^a-z0-9]+/).filter(Boolean);
+    if (qTokensArea.length <= 3) return null;
+  }
+
+  if (qNorm.length >= 6) {
+    const porSub = temas.find((t) => {
+      const tNorm = normalizarTexto(t.tema);
+      return tNorm.includes(qNorm) || qNorm.includes(tNorm);
+    });
+    if (porSub) return porSub;
+  }
+
+  const stopwords = new Set([
+    "com",
+    "para",
+    "das",
+    "dos",
+    "sobre",
+    "em",
+    "de",
+    "da",
+    "do",
+    "geral",
+    "introducao",
+    "abordagem",
+  ]);
+  const tokensQ = qNorm
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length >= 4 && !stopwords.has(w));
+  if (tokensQ.length === 0) return null;
+
+  let melhorTema: TemaEdital | null = null;
+  let melhorScore = 0;
+  for (const t of temas) {
+    const tokensT = normalizarTexto(t.tema)
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length >= 4 && !stopwords.has(w));
+    if (tokensT.length === 0) continue;
+    const comuns = tokensQ.filter((w) =>
+      tokensT.some((wt) => wt === w || wt.includes(w) || w.includes(wt))
+    ).length;
+    const score = comuns / Math.max(tokensQ.length, 1);
+    if (score >= 0.6 && score > melhorScore) {
+      melhorScore = score;
+      melhorTema = t;
+    }
+  }
+  return melhorTema;
+}
+
+export interface MetricaGrandeArea {
+  id: AreaMedica;
+  curto: string;
+  totalTemas: number;
+  estudados: number;
+  progresso: number;
+  qTotal: number;
+  acTotal: number;
+  errosArea: number;
+  taxa: number;
+  taxaNorm: number | null;
+  diag: string;
+}
+
+const GRANDES_AREAS_META: { id: AreaMedica; curto: string }[] = [
+  { id: "Clínica Médica", curto: "Clínica" },
+  { id: "Cirurgia", curto: "Cirurgia" },
+  { id: "G.O", curto: "G.O." },
+  { id: "Pediatria", curto: "Pediatria" },
+  { id: "Preventiva", curto: "Preventiva" },
+];
+
+export function calcularDesempenhoPorGrandeArea(
+  temas: TemaEdital[],
+  sessoes: SessaoEstudo[] = []
+): {
+  porArea: MetricaGrandeArea[];
+  taxasPorArea: Record<string, number>;
+} {
+  const listaTemas = Array.isArray(temas) ? temas : [];
+  const listaSessoes = Array.isArray(sessoes) ? sessoes : [];
+
+  const extrasPorArea: Record<string, { q: number; ac: number }> = {
+    "Clínica Médica": { q: 0, ac: 0 },
+    Cirurgia: { q: 0, ac: 0 },
+    "G.O": { q: 0, ac: 0 },
+    Pediatria: { q: 0, ac: 0 },
+    Preventiva: { q: 0, ac: 0 },
+  };
+
+  for (const s of listaSessoes) {
+    const q = Math.max(0, Number(s.questoes || 0));
+    const ac = Math.max(0, Math.min(q, Number(s.acertos || 0)));
+    if (q <= 0) continue;
+
+    const temaMatch = encontrarTemaEditalCorrespondente(s.tema, listaTemas);
+    if (temaMatch && Number(temaMatch.questoes || 0) > 0) {
+      continue; // já contabilizado dentro de temaMatch.questoes
+    }
+    const areaDireta =
+      (temaMatch?.area as AreaMedica | undefined) ||
+      identificarGrandeArea(s.tema);
+    if (areaDireta && extrasPorArea[areaDireta]) {
+      extrasPorArea[areaDireta].q += q;
+      extrasPorArea[areaDireta].ac += ac;
+    }
+  }
+
+  const taxasPorArea: Record<string, number> = {};
+  const porArea = GRANDES_AREAS_META.map((ar) => {
+    const lista = listaTemas.filter(
+      (t) => normalizarTexto(t.area) === normalizarTexto(ar.id)
+    );
+    const estudados = lista.filter(isTemaConcluido).length;
+    const qTemas = lista.reduce((s, t) => s + Number(t.questoes || 0), 0);
+    const acTemas = lista.reduce((s, t) => s + Number(t.acertos || 0), 0);
+    const qTotal = qTemas + (extrasPorArea[ar.id]?.q || 0);
+    const acTotal = acTemas + (extrasPorArea[ar.id]?.ac || 0);
+    const errosArea = Math.max(0, qTotal - acTotal);
+    const taxa = qTotal > 0 ? (acTotal / qTotal) * 100 : 0;
+    const taxaNorm = qTotal > 0 ? acTotal / qTotal : null;
+    if (taxaNorm !== null) {
+      taxasPorArea[ar.id] = taxaNorm;
+    }
+    const progresso = lista.length > 0 ? (estudados / lista.length) * 100 : 0;
+    const diag =
+      qTotal === 0
+        ? "Sem dados"
+        : taxa >= 80
+          ? "Competitivo (≥80%)"
+          : taxa >= 65
+            ? "Em evolução"
+            : "Alerta (<65%)";
+    return {
+      ...ar,
+      totalTemas: lista.length,
+      estudados,
+      progresso,
+      qTotal,
+      acTotal,
+      errosArea,
+      taxa,
+      taxaNorm,
+      diag,
+    };
+  });
+
+  return { porArea, taxasPorArea };
+}
+
 export function calcularFilaPrioridade(
   temas: TemaEdital[],
   bancas: BancaInfo[],
-  pesosBancas: Record<string, number> = {}
+  pesosBancas: Record<string, number> = {},
+  taxasPorArea: Record<string, number> = {}
 ): TemaPriorizado[] {
   if (!Array.isArray(temas) || temas.length === 0) return [];
   const bancasValidas = Array.isArray(bancas) ? bancas : [];
@@ -400,7 +601,18 @@ export function calcularFilaPrioridade(
         questoesFeitas > 0 ? normalizarTaxaAcerto(bruto) : null;
 
       const semHistorico = questoesFeitas <= 0 || taxaNorm === null;
-      const taxaAcerto = semHistorico ? 0.5 : (taxaNorm as number);
+      const areaCanon =
+        identificarGrandeArea(temaObj.area) || String(temaObj.area || "");
+      const mediaArea =
+        semHistorico && typeof taxasPorArea[areaCanon] === "number"
+          ? taxasPorArea[areaCanon]
+          : null;
+      const usouMediaArea = semHistorico && mediaArea !== null;
+      const taxaAcerto = semHistorico
+        ? mediaArea !== null
+          ? mediaArea
+          : 0.5
+        : (taxaNorm as number);
       const fatorErro = Number((1 - taxaAcerto).toFixed(4));
 
       const incidenciaPonderada = Number(
@@ -425,6 +637,7 @@ export function calcularFilaPrioridade(
         taxaAcerto,
         fatorErro,
         semHistorico,
+        usouMediaArea,
       };
     })
     .sort((a, b) => {
@@ -436,6 +649,183 @@ export function calcularFilaPrioridade(
       if (pa !== pb) return pa - pb;
       return parseNumeroBloco(a.bloco) - parseNumeroBloco(b.bloco);
     });
+}
+
+export function converterEntradaQuestmedParaEstado(
+  textoBruto: string
+): Partial<EstadoApp> & {
+  temaVisual?: "claro" | "escuro";
+} {
+  const limpo = String(textoBruto || "").trim();
+  if (!limpo) {
+    throw new Error("Cole um JSON válido ou linhas da tabela do Questmed.");
+  }
+
+  // Remove possíveis cercas markdown ```json ... ```
+  const semFence = limpo
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+
+  if (semFence.startsWith("{")) {
+    const parsed = JSON.parse(semFence) as Partial<EstadoApp> & {
+      versaoBackup?: string;
+      exportadoEm?: string;
+      temaVisual?: "claro" | "escuro";
+    };
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error("JSON inválido.");
+    }
+    const { versaoBackup: _vb, exportadoEm: _ee, ...resto } = parsed;
+    return resto;
+  }
+
+  // Fallback tabular: linhas copiadas da tela (Área/Tema | Questões | Acertos)
+  const linhas = semFence
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const sessoes: SessaoEstudo[] = [];
+  const agoraIso = new Date().toISOString();
+
+  linhas.forEach((linha, idx) => {
+    const partes = linha.includes("\t")
+      ? linha.split("\t")
+      : linha.includes(";")
+        ? linha.split(";")
+        : linha.split("|");
+    const cols = partes.map((p) => p.trim()).filter(Boolean);
+    if (cols.length < 3) return;
+    const nome = cols[0];
+    const q = Number(cols[1].replace(/[^\d]/g, ""));
+    const ac = Number(cols[2].replace(/[^\d]/g, ""));
+    if (!nome || !Number.isFinite(q) || q <= 0 || !Number.isFinite(ac)) return;
+    const acertosVal = Math.max(0, Math.min(q, ac));
+    const pct = (acertosVal / q) * 100;
+    const fsrs = pct >= 85 ? 4 : pct >= 70 ? 3 : pct >= 55 ? 2 : 1;
+    sessoes.push({
+      id: `qm-tab-${Date.now()}-${idx}`,
+      data: agoraIso,
+      tema: nome,
+      minutos: Math.max(5, q * 2),
+      questoes: q,
+      acertos: acertosVal,
+      fsrs,
+      erro: "",
+      tipoEstudo: "Bateria QBank",
+      origem: "questmed",
+    });
+  });
+
+  if (sessoes.length === 0) {
+    throw new Error(
+      "Formato não reconhecido. Cole o JSON gerado pelo Nanobrowser ou linhas com Nome, Questões e Acertos."
+    );
+  }
+
+  const totQ = sessoes.reduce((s, x) => s + x.questoes, 0);
+  const totAc = sessoes.reduce((s, x) => s + x.acertos, 0);
+  return {
+    sessoes,
+    simulados: [],
+    metaConfig: {
+      bancaAlvoId: "PSU-MG",
+      desempenhoAtualPontos:
+        totQ > 0 ? Number(((totAc / totQ) * 100).toFixed(1)) : null,
+      margemSeguranca: 4,
+      semanasRestantes: 16,
+      questoesBaseSemana: 160,
+    },
+  };
+}
+
+export function mesclarDadosQuestmed(
+  estadoAtual: EstadoApp,
+  payload: Partial<EstadoApp>
+): {
+  novoEstado: EstadoApp;
+  resumo: { sessoesCount: number; totalQ: number; totalAc: number; temasCasados: number };
+} {
+  const isRegistroQuestmed = (s: SessaoEstudo) =>
+    s.origem === "questmed" || String(s.id || "").startsWith("qm-");
+
+  const sessoesManuais = estadoAtual.sessoes.filter((s) => !isRegistroQuestmed(s));
+  const novasSessoes = (Array.isArray(payload.sessoes) ? payload.sessoes : []).map(
+    (s) => ({
+      ...s,
+      origem: s.origem || (String(s.id || "").startsWith("qm-") ? "questmed" : undefined),
+    })
+  );
+
+  // Deduplica simulados por id ou (titulo + data)
+  const simuladosExistentes = new Map<string, SimuladoRegistro>();
+  for (const sim of estadoAtual.simulados) {
+    const chave = `${normalizarTexto(sim.titulo)}|${(sim.data || "").slice(0, 10)}`;
+    simuladosExistentes.set(sim.id || chave, sim);
+  }
+  for (const sim of Array.isArray(payload.simulados) ? payload.simulados : []) {
+    const chave = `${normalizarTexto(sim.titulo)}|${(sim.data || "").slice(0, 10)}`;
+    simuladosExistentes.set(sim.id || chave, sim);
+  }
+
+  let temasCasados = 0;
+  const temasAtualizados = estadoAtual.temas.map((t) => ({ ...t }));
+
+  // Se o JSON já trouxe temas completos, aplica match quando houver questões > 0
+  if (Array.isArray(payload.temas)) {
+    for (const tImp of payload.temas) {
+      const qImp = Number(tImp.questoes || 0);
+      if (qImp <= 0) continue;
+      const alvo = encontrarTemaEditalCorrespondente(tImp.tema, temasAtualizados);
+      if (alvo) {
+        alvo.questoes = qImp;
+        alvo.acertos = tImp.acertos != null ? Number(tImp.acertos) : alvo.acertos;
+        alvo.status = tImp.status || "Concluído";
+        temasCasados += 1;
+      }
+    }
+  }
+
+  // Para sessões específicas de temas (não apenas nome de Grande Área), reflete no tema do edital
+  for (const s of novasSessoes) {
+    const q = Number(s.questoes || 0);
+    const ac = Number(s.acertos || 0);
+    if (q <= 0) continue;
+    const alvo = encontrarTemaEditalCorrespondente(s.tema, temasAtualizados);
+    if (alvo) {
+      alvo.questoes = Math.max(Number(alvo.questoes || 0), q);
+      alvo.acertos = Math.max(Number(alvo.acertos || 0), ac);
+      alvo.status = "Concluído";
+      temasCasados += 1;
+    }
+  }
+
+  const sessoesCombinadas = [...sessoesManuais, ...novasSessoes];
+  const totalQ = novasSessoes.reduce((acc, s) => acc + Number(s.questoes || 0), 0);
+  const totalAc = novasSessoes.reduce((acc, s) => acc + Number(s.acertos || 0), 0);
+
+  const metaAtualizada: MetaConfig = {
+    ...(estadoAtual.metaConfig || (estadoPadrao.metaConfig as MetaConfig)),
+    ...(payload.metaConfig?.desempenhoAtualPontos != null
+      ? { desempenhoAtualPontos: Number(payload.metaConfig.desempenhoAtualPontos) }
+      : {}),
+  };
+
+  return {
+    novoEstado: {
+      ...estadoAtual,
+      sessoes: sessoesCombinadas,
+      simulados: Array.from(simuladosExistentes.values()),
+      temas: temasAtualizados,
+      metaConfig: metaAtualizada,
+    },
+    resumo: {
+      sessoesCount: novasSessoes.length,
+      totalQ,
+      totalAc,
+      temasCasados,
+    },
+  };
 }
 
 export function calcularMetaVsCorte(params: {

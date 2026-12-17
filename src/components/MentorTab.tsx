@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import type { BancaInfo, EstadoApp } from "../types";
 import {
+  calcularDesempenhoPorGrandeArea,
   calcularFilaPrioridade,
   calcularMetaVsCorte,
   calcularPacing,
@@ -182,11 +183,15 @@ export function MentorTab({
       diasAtivosSemana: diasAtivos,
     });
 
+    const { porArea: porAreaBase, taxasPorArea } =
+      calcularDesempenhoPorGrandeArea(estado.temas, estado.sessoes);
+
     const pendentes = estado.temas.filter((t) => !isTemaConcluido(t));
     const filaPrioridade = calcularFilaPrioridade(
       pendentes,
       estado.bancas,
-      estado.pesosBancas || {}
+      estado.pesosBancas || {},
+      taxasPorArea
     );
 
     const totalHorasEstudadas =
@@ -253,35 +258,12 @@ export function MentorTab({
       }
     });
 
-    // Métricas por Grande Área
-    const porArea = GRANDES_AREAS.map((ar) => {
-      const lista = estado.temas.filter(
-        (t) => normalizarTexto(t.area) === normalizarTexto(ar.id)
-      );
-      const estudados = lista.filter(isTemaConcluido).length;
-      const qTotal = lista.reduce((s, t) => s + Number(t.questoes || 0), 0);
-      const acTotal = lista.reduce((s, t) => s + Number(t.acertos || 0), 0);
-      const errosArea = Math.max(0, qTotal - acTotal);
-      const taxa = qTotal > 0 ? (acTotal / qTotal) * 100 : 0;
-      const progresso = lista.length > 0 ? (estudados / lista.length) * 100 : 0;
-      const diag =
-        qTotal === 0
-          ? "Sem dados"
-          : taxa >= 80
-            ? "Competitivo (≥80%)"
-            : taxa >= 65
-              ? "Em evolução"
-              : "Alerta (<65%)";
+    // Métricas por Grande Área (unifica temas do edital + sessões consolidadas como Questmed)
+    const porArea = porAreaBase.map((ar) => {
+      const visual = GRANDES_AREAS.find((g) => g.id === ar.id);
       return {
         ...ar,
-        totalTemas: lista.length,
-        estudados,
-        progresso,
-        qTotal,
-        acTotal,
-        errosArea,
-        taxa,
-        diag,
+        cor: visual?.cor || "bg-blue-600",
       };
     });
 

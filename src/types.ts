@@ -65,6 +65,7 @@ export interface SessaoEstudo {
   tipoEstudo?: TipoEstudo;
   dificuldade?: 1 | 2 | 3;
   semFiltroQbank?: boolean;
+  origem?: string;
   questoesErradas?: QuestaoErrada[];
 }
 
@@ -127,6 +128,7 @@ export interface TemaPriorizado extends TemaEdital {
   taxaAcerto: number;
   fatorErro: number;
   semHistorico: boolean;
+  usouMediaArea?: boolean;
 }
 
 export interface ResultadoMetaVsCorte {

@@ -29,6 +29,7 @@ import {
   calcularProximaRevisao,
   carregarEstado,
   isTemaConcluido,
+  mesclarDadosQuestmed,
   normalizarTexto,
   rebalancearTemasEmCascata,
   salvarEstadoLocal,
@@ -341,6 +342,18 @@ export default function App() {
     }
   }
 
+  function handleMesclarQuestmed(
+    payload: Partial<EstadoApp>,
+    temaImportado?: "claro" | "escuro"
+  ) {
+    const res = mesclarDadosQuestmed(estado, payload);
+    setEstado(res.novoEstado);
+    if (temaImportado === "claro" || temaImportado === "escuro") {
+      setTemaVisual(temaImportado);
+    }
+    return res.resumo;
+  }
+
   function handleResetarEstado() {
     localStorage.removeItem(STORAGE_KEY);
     setEstado(structuredClone(estadoPadrao));
@@ -570,6 +583,7 @@ export default function App() {
             estado={estado}
             temaVisual={temaVisual}
             onImportarEstado={handleImportarEstado}
+            onMesclarQuestmed={handleMesclarQuestmed}
             onResetarEstado={handleResetarEstado}
           />
         )}
