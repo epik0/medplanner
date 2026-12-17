@@ -3341,4 +3341,77 @@ function inicializarAplicacao() {
   }
 }
 
+function inicializarPWA() {
+  if (typeof window === "undefined") return;
+
+  if (window.location.protocol !== "file:" && "serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js").catch(() => {
+        // segue normalmente se o service worker não estiver disponível
+      });
+    });
+  }
+
+  let deferredInstallPrompt = null;
+  const btnInstalar = document.getElementById("btn-instalar-pwa");
+  const modalGuia = document.getElementById("modal-pwa-guia");
+  const btnFecharGuia = document.getElementById("btn-fechar-pwa-guia");
+  const offlineBadge = document.getElementById("pwa-offline-badge");
+
+  const isStandalone =
+    window.matchMedia?.("(display-mode: standalone)").matches ||
+    window.navigator.standalone === true;
+  const ua = (window.navigator.userAgent || "").toLowerCase();
+  const isIOS = /iphone|ipad|ipod/.test(ua);
+  const isMobile = isIOS || /android/.test(ua);
+
+  function atualizarBotaoInstalar() {
+    if (!btnInstalar) return;
+    if (isStandalone) {
+      btnInstalar.hidden = true;
+      return;
+    }
+    btnInstalar.hidden = !(deferredInstallPrompt || isIOS || (isMobile && window.location.protocol !== "file:"));
+  }
+
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    atualizarBotaoInstalar();
+  });
+
+  window.addEventListener("appinstalled", () => {
+    deferredInstallPrompt = null;
+    if (btnInstalar) btnInstalar.hidden = true;
+    mostrarBanner("MedPlanner instalado como aplicativo no dispositivo!", "ok");
+  });
+
+  btnInstalar?.addEventListener("click", async () => {
+    if (deferredInstallPrompt) {
+      await deferredInstallPrompt.prompt();
+      const escolha = await deferredInstallPrompt.userChoice;
+      if (escolha?.outcome === "accepted") {
+        deferredInstallPrompt = null;
+        if (btnInstalar) btnInstalar.hidden = true;
+      }
+      return;
+    }
+    modalGuia?.showModal();
+  });
+
+  btnFecharGuia?.addEventListener("click", () => modalGuia?.close());
+
+  function atualizarStatusRede() {
+    if (!offlineBadge) return;
+    offlineBadge.hidden = navigator.onLine !== false;
+  }
+
+  window.addEventListener("online", atualizarStatusRede);
+  window.addEventListener("offline", atualizarStatusRede);
+  atualizarStatusRede();
+  atualizarBotaoInstalar();
+}
+
 inicializarAplicacao();
+inicializarPWA();
+

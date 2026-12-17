@@ -1094,3 +1094,29 @@ button:hover {
 :root[data-theme="dark"] svg text[fill="#64748b"] {
   fill: #94a3b8;
 }
+
+.btn-instalar-pwa {
+  background: var(--primary);
+  color: #ffffff;
+  border-color: var(--primary);
+  font-weight: 600;
+}
+
+.btn-instalar-pwa:hover {
+  background: var(--primary-hover);
+}
+
+.pwa-offline-badge {
+  position: fixed;
+  bottom: 14px;
+  left: 14px;
+  z-index: 60;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: #d97706;
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 600;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+}
+

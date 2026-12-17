@@ -14,6 +14,7 @@ import {
 import { SessaoModal } from "./components/SessaoModal";
 import { SimuladosTab } from "./components/SimuladosTab";
 import { TrilhaTab } from "./components/TrilhaTab";
+import { OfflineIndicator, PWAInstallButton } from "./components/PWAInstallButton";
 import type {
   AbaId,
   DiaSemana,
@@ -477,6 +478,8 @@ export default function App() {
               )}
             </button>
 
+            <PWAInstallButton />
+
             <button
               type="button"
               onClick={() => setTourAberto(true)}
@@ -597,6 +600,7 @@ export default function App() {
       />
 
       <TourModal aberto={tourAberto} onFechar={() => setTourAberto(false)} />
+      <OfflineIndicator />
     </div>
   );
 }

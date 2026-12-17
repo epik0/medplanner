@@ -3,7 +3,16 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MedPlanner Offline — Residência Médica</title>
+  <title>MedPlanner — Residência Médica</title>
+  <meta name="description" content="Sistema offline-first para Residência Médica com trilha diária, prioridade dinâmica, simulados, backup JSON e Mentor IA." />
+  <meta name="theme-color" content="#1d4ed8" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="MedPlanner" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
@@ -20,6 +29,7 @@
       <button id="btn-pomodoro-reset" type="button">Reset</button>
       <button id="btn-palette" type="button" title="Atalho Ctrl+K">Busca (Ctrl+K)</button>
       <button id="btn-tema-toggle" type="button" title="Alternar tema Claro ou Escuro">Tema Escuro</button>
+      <button id="btn-instalar-pwa" type="button" class="btn-instalar-pwa" hidden>Instalar App</button>
       <button id="btn-tour" type="button">Tour</button>
     </div>
   </header>
@@ -707,6 +717,38 @@
       </div>
     </div>
   </dialog>
+
+  <!-- MODAL GUIA DE INSTALAÇÃO MOBILE / PWA -->
+  <dialog id="modal-pwa-guia" class="modal">
+    <div class="form-grid">
+      <div class="cabecalho-bloco sem-margem">
+        <div>
+          <span class="eyebrow">App no Celular (Poco / Android / iOS)</span>
+          <h3 style="margin:2px 0 0;">Instalar MedPlanner na Tela Inicial</h3>
+        </div>
+        <button type="button" id="btn-fechar-pwa-guia">Fechar</button>
+      </div>
+      <div class="card-check">
+        <strong>No Android (Poco M8 Pro 5G via Google Chrome):</strong>
+        <ol class="muted" style="margin:6px 0 0 18px; padding:0;">
+          <li>Toque nos <strong>3 pontinhos (⋮)</strong> no canto superior direito do Chrome.</li>
+          <li>Escolha <strong>Instalar aplicativo</strong> ou <strong>Adicionar à tela inicial</strong>.</li>
+          <li>Confirme em <strong>Instalar</strong>: o app abrirá em tela cheia e funcionará offline.</li>
+        </ol>
+      </div>
+      <div class="card-check">
+        <strong>No iPhone / iPad (Safari):</strong>
+        <ol class="muted" style="margin:6px 0 0 18px; padding:0;">
+          <li>Toque no ícone de <strong>Compartilhar</strong> na barra inferior do Safari.</li>
+          <li>Role e toque em <strong>Adicionar à Tela de Início</strong>.</li>
+        </ol>
+      </div>
+    </div>
+  </dialog>
+
+  <div id="pwa-offline-badge" class="pwa-offline-badge" hidden>
+    Modo Offline — Dados em cache local
+  </div>
 
   <script src="./app.js"></script>
 </body>
